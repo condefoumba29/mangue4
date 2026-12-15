@@ -53,8 +53,8 @@ try {
         KEY idx_auth_login_scope_time (scope, scope_hash, attempted_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-    // Inscription ouverte depuis la page de connexion.
-    $inscriptionOuverte = true;
+    // Inscriptions fermées pour le moment (voir INSCRIPTIONS_OUVERTES dans config_bdd.php).
+    $inscriptionOuverte = INSCRIPTIONS_OUVERTES;
     $premierCompte = (int) $pdo->query('SELECT COUNT(*) FROM utilisateurs_application')->fetchColumn() === 0;
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -68,7 +68,7 @@ try {
         if ($action === 'inscription') {
             if (!$inscriptionOuverte) {
                 $activeTab = 'connexion';
-                throw new RuntimeException('Les inscriptions sont fermées. Demandez à un utilisateur de l’application de vous créer un compte.');
+                throw new RuntimeException('Les inscriptions sont fermées pour le moment.');
             }
             $nom = trim((string) ($_POST['nom'] ?? ''));
             $email = strtolower(trim((string) ($_POST['email'] ?? '')));
@@ -146,6 +146,10 @@ try {
                 throw new RuntimeException('Adresse e-mail ou mot de passe incorrect.');
             }
 
+            if (!emailConnexionAutorisee($email)) {
+                throw new RuntimeException('Les connexions sont suspendues pour le moment.');
+            }
+
             $effacerTentatives = $pdo->prepare(
                 'DELETE FROM auth_login_attempts WHERE (scope = :scope_account AND scope_hash = :hash_account)
                     OR (scope = :scope_ip AND scope_hash = :hash_ip)'
@@ -160,6 +164,7 @@ try {
             session_regenerate_id(true);
             $_SESSION['utilisateur_id'] = (int) $utilisateur['id'];
             $_SESSION['utilisateur_nom'] = (string) $utilisateur['nom'];
+            $_SESSION['utilisateur_email'] = $email;
             $_SESSION['csrf_auth'] = bin2hex(random_bytes(32));
             header('Location: tableau.php');
             exit;

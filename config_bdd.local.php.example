@@ -16,3 +16,9 @@ define('BDD_HOTE', 'localhost');
 define('BDD_NOM', 'REMPLACER_nom_de_la_base');          // ex. u123456789_mangue4
 define('BDD_UTILISATEUR', 'REMPLACER_utilisateur');     // ex. u123456789_admin
 define('BDD_MOT_DE_PASSE', 'REMPLACER_mot_de_passe');
+
+// Comptes autorisés à se connecter (les autres sont refusés, inscriptions fermées).
+// Sans cette liste, plus personne ne peut se connecter.
+define('AUTH_EMAILS_AUTORISES', [
+    'REMPLACER_votre_email@exemple.com',
+]);

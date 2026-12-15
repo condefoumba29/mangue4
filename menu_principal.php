@@ -49,10 +49,6 @@
         </li>
         <li>
             <a href="#">Paramètres</a>
-            <ul>
-                <li><a href="gestion_utilisateurs.php">Utilisateurs</a></li>
-                <li><a href="journal_audit.php">Journal d’audit</a></li>
-            </ul>
         </li>
     </ul>
 </nav>
