@@ -1,15 +1,7 @@
 <?php
 require_once __DIR__ . '/config_bdd.php';
 require_once __DIR__ . '/securite_http.php';
-$https =!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off';
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => $https,
-    'httponly' => true,
-    'samesite' => 'Lax',
-]);
-session_start();
+require_once __DIR__ . '/session_app.php';
 // La page contient un jeton de formulaire lié à la session : jamais de mise en cache.
 header('Cache-Control: no-store, no-cache, must-revalidate, private');
 header('Pragma: no-cache');

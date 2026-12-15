@@ -1,4 +1,4 @@
-<?php if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); } ?>
+<?php require_once __DIR__ . '/session_app.php'; ?>
 <?php require_once __DIR__ . '/auth_guard.php'; ?>
 <?php exigerCsrfPost(); ?>
 <?php

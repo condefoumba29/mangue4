@@ -55,17 +55,7 @@ if (!function_exists('anneeComptableParDefaut')) {
     }
 }
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    $https = !empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off';
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/',
-        'secure' => $https,
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-    session_start();
-}
+require_once __DIR__ . '/session_app.php';
 
 // Pages réservées aux utilisateurs connectés : jamais mises en cache (navigateur, serveur
 // ou CDN), sinon on peut voir une ancienne copie avec un jeton de formulaire périmé.
