@@ -11,6 +11,8 @@ config_local.php
 *.sql.gz
 *.dump
 *.bak
+# Exception : le schéma anonymisé (structure des tables, SANS données) est suivi.
+!mangue4_schema.sql
 
 # === Journaux et fichiers temporaires ===
 *.log

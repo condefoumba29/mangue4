@@ -23,7 +23,12 @@ Application web de comptabilité générale et auxiliaire conforme au référent
 ## Installation
 
 1. Cloner le dépôt dans le dossier servi par votre serveur web.
-2. Créer la base de données et importer le schéma (votre dump SQL — non inclus dans le dépôt).
+2. Créer la base de données et importer le schéma fourni (structure des tables, **sans données**) :
+   ```bash
+   mysql -u root -p mangue4 < mangue4_schema.sql
+   ```
+   Le plan comptable SYSCOHADA et les données de référence ne sont pas inclus (à saisir dans l'application).
+   La plupart des tables sont aussi créées automatiquement au premier accès si elles manquent.
 3. Configurer la connexion à la base, de préférence par **variables d'environnement** (sans modifier le code) :
    - `BDD_HOTE` (défaut : `localhost`)
    - `BDD_NOM` (défaut : `mangue4`)
