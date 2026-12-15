@@ -1,0 +1,18 @@
+<?php
+// ====================================================================
+// MODÈLE de configuration locale de la base de données.
+//
+// 1. Copiez ce fichier sous le nom :  config_bdd.local.php
+// 2. Remplacez les valeurs ci-dessous par celles de votre hébergeur.
+// 3. NE versionnez PAS config_bdd.local.php (il est ignoré par git) :
+//    il contient votre vrai mot de passe.
+//
+// Sur Hostinger, les valeurs se trouvent dans :
+//   hPanel → Bases de données → MySQL (nom de base, utilisateur, mot de passe).
+//   L'hôte est en général "localhost" sur un hébergement mutualisé.
+// ====================================================================
+
+define('BDD_HOTE', 'localhost');
+define('BDD_NOM', 'REMPLACER_nom_de_la_base');          // ex. u123456789_mangue4
+define('BDD_UTILISATEUR', 'REMPLACER_utilisateur');     // ex. u123456789_admin
+define('BDD_MOT_DE_PASSE', 'REMPLACER_mot_de_passe');
