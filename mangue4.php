@@ -7,7 +7,7 @@
 <meta charset="UTF-8">
 <title>Logiciel de gestion</title>
 <link rel="stylesheet" href="chelsea8.css">
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

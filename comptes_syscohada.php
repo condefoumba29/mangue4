@@ -108,7 +108,7 @@ try {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Plan comptable SYSCOHADA</title>
     <link rel="stylesheet" href="chelsea1.css">
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
     <style>
         .plan-wrap { width:min(1200px,calc(100% - 32px)); margin:24px auto 48px; }
         .plan-card { padding:22px; border:1px solid #ccc; border-radius:7px; background:#fff; box-shadow:0 3px 12px #0000000d; }

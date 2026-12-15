@@ -651,12 +651,12 @@ function champsCachesFacturation(string $jeton): string
         .nouveaux { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
         @media (max-width: 900px) {
             .fac-zone { display: block; }
-            .fac-sidebar { width: 100%; min-width: 0; }
+            .fac-sidebar { display: none; }
             .fac-contenu { padding: 10px; }
             .fac-table, .fac-lignes { display: block; overflow-x: auto; }
         }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

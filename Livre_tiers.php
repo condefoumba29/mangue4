@@ -191,7 +191,7 @@ function libelleTypeLivreTiers($type): string
         .message.info { color: #3c5267; background: #eaf3fb; border: 1px solid #c5dced; }
         @media (max-width: 900px) { .java3 { display: block; } .java4 { width: 100%; min-width: 100%; height: 60px; } }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

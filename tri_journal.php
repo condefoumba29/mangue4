@@ -30,7 +30,7 @@ if ($anneeSelection < 2000 || $anneeSelection > 2100) {
 <title>Logiciel de gestion</title>
 <link rel="stylesheet" href="chelsea1.css">
 <link rel="stylesheet" href="journal-ui.css">
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

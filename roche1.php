@@ -232,7 +232,7 @@ $nombreLignes = max(count($actifs), count($passifs));
             .bilan-table tr { break-inside: avoid; }
         }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

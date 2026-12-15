@@ -226,7 +226,7 @@ $csrf = $_SESSION['csrf_auth'] ?? '';
         @media (max-width:1000px) { .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .main-grid,.lower-grid { grid-template-columns:1fr; } }
         @media (max-width:560px) { .topbar { align-items:flex-start; } .user-name { display:none; } .welcome { align-items:flex-start; flex-direction:column; } .period { align-self:flex-start; } .kpis { gap:9px; } .kpi { min-height:116px; padding:13px; } .kpi strong { font-size:24px; } .chart { padding:13px 9px; } .chart-bars { gap:3px; height:155px; } .month-label { font-size:9px; } .card-header { padding:14px; } }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <?php require __DIR__ . '/menu_principal.php'; ?>

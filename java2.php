@@ -164,7 +164,7 @@ function montantSaisie($valeur): string
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Saisir une pièce</title>
 <link rel="stylesheet" href="mangue6.css">
-<link rel="stylesheet" href="menu_principal.css">
+<link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 <style>
   /* Mise en page générale (propre à cette page) */
   .java1 { height: auto; min-height: 100vh; background: #eef0f3; }

@@ -212,7 +212,7 @@ function echapper($valeur) {
         .message.success { background: #e8f8ee; color: #1d6b39; border: 1px solid #b9dfc0; }
         @media (max-width: 900px) { .java3 { display: block; } .java4 { width: 100%; min-width: 100%; height: 60px; } }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

@@ -508,7 +508,7 @@ $ecrituresEquilibrees = $ecrituresEquilibrees ?? false;
         .close-muted { color:#777; font-size:13px; }
         @media(max-width:700px) { .close-wrap { width:calc(100% - 20px); margin-top:16px; } .close-card { padding:15px; } }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

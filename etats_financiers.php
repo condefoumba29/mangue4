@@ -736,7 +736,7 @@ $ecartN1 = $etatsN1 ? $etatsN1['total_actif'] - $etatsN1['total_passif'] : 0;
     .garde { min-height: 250mm; }
   }
 </style>
-<link rel="stylesheet" href="menu_principal.css">
+<link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

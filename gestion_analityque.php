@@ -540,13 +540,13 @@ $libellesStatut = [
         .inline { display: inline; }
         @media (max-width: 900px) {
             .ana-zone { display: block; }
-            .ana-sidebar { width: 100%; min-width: 0; }
+            .ana-sidebar { display: none; }
             .ana-contenu { padding: 10px; }
             .grille-plan { grid-template-columns: 1fr; }
             .ana-table { display: block; overflow-x: auto; }
         }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1 ana-page">

@@ -273,7 +273,7 @@ $aucunExerciceCouvreAujourdhui = $exerciceEnCours === null;
   .empty { padding: 20px; border: 1px dashed #aaa; background: #fff; color: #666; text-align: center; }
   @media (max-width: 800px) { .exo-wrap { width: calc(100% - 20px); margin-top: 16px; } .exo-card { padding: 17px; } .exo-form { grid-template-columns: 1fr; } }
 </style>
-<link rel="stylesheet" href="menu_principal.css">
+<link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

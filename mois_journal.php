@@ -29,7 +29,7 @@ if ($moisJournal === false || $moisJournal < 1 || $moisJournal > 12) {
 <meta charset="UTF-8">
 <title>Logiciel de gestion</title>
 <link rel="stylesheet" href="chelsea2.css">
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

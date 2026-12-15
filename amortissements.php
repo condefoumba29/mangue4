@@ -463,7 +463,7 @@ foreach ($immobilisations as $immobilisation) {
   @media (max-width: 900px) { .amort-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) { .amort-wrap { width: calc(100% - 20px); margin-top: 16px; } .amort-card { padding: 17px; } .amort-form { grid-template-columns: 1fr; } .amort-form .wide { grid-column: auto; } }
 </style>
-<link rel="stylesheet" href="menu_principal.css">
+<link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

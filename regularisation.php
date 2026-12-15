@@ -520,7 +520,7 @@ if (!$saisie['lignes']) {
         @media (max-width: 760px) { .reg-wrap { width: min(100% - 20px, 1250px); margin-top: 16px; } .reg-card { padding: 17px; } .reg-form { grid-template-columns: 1fr; } .reg-form .wide { grid-column: auto; } }
         @media print { .java2, nav, .reg-form, .reg-filtre, .line-actions, .actions, .no-print { display: none !important; } .reg-wrap { width: 100%; margin: 0; } .reg-card { padding: 8px; box-shadow: none; } }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

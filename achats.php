@@ -23,7 +23,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
 <meta charset="UTF-8">
 <title>Logiciel de gestion</title>
 <link rel="stylesheet" href="chelsea2.css">
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">
@@ -211,7 +211,7 @@ Affichage de Ajax4.txt en cours.
 	.recherche button { padding: 9px 14px; cursor: pointer; }
 	#resultat { margin-top: 12px; }
 </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <form id="form-recherche" class="recherche">

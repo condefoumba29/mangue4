@@ -261,7 +261,7 @@ foreach ($articles as $article) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestion des stocks</title>
     <link rel="stylesheet" href="chelsea1.css">
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
     <style>
         body { margin: 0; font-family: Arial, sans-serif; background: #eef0f3; color: #2b2f36; }
         .stock-zone { display: flex; min-height: calc(100vh - 38px); }

@@ -447,7 +447,7 @@ $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
             table { display: block; overflow-x: auto; }
         }
     </style>
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

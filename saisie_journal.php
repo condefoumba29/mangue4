@@ -427,7 +427,7 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Saisie du journal</title>
 <link rel="stylesheet" href="mangue6.css">
-<link rel="stylesheet" href="menu_principal.css">
+<link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 <style>
   .java1 { height: auto; min-height: 100vh; background: #eef0f3; }
   .java3 { height: auto; min-height: calc(100vh - 70px); align-items: stretch; }

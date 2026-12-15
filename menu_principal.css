@@ -227,6 +227,7 @@
 
     body {
         min-width: 0 !important;
+        margin-top: 0 !important;
         margin-left: 0 !important;
         margin-right: 0 !important;
     }
@@ -266,6 +267,37 @@
 
     body .tableau2 form {
         display: flex !important;
+    }
+
+    /* Anciennes pages de journaux (journal général, centralisé, tri par mois, banque…) :
+       hauteurs fixes et grands décalages (195 px, 380 px…) supprimés. */
+    body .java1 {
+        height: auto !important;
+        min-height: 100vh;
+    }
+
+    body .java3 > :not(.java4) {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    body .document1,
+    body .document2 {
+        height: auto !important;
+    }
+
+    body .tableau8,
+    body .java6,
+    body .banane1,
+    body .document2 {
+        width: auto !important;
+        margin: 12px 8px !important;
+    }
+
+    body .code_journal,
+    body .type {
+        margin-left: 8px !important;
+        margin-top: 12px !important;
     }
 
     img,

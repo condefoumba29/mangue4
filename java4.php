@@ -155,7 +155,7 @@ $jeton = (string) ($_SESSION['csrf_auth'] ?? '');
   .liens a:hover { text-decoration: underline; }
   @media (max-width: 760px) { .jr-wrap { width: calc(100% - 20px); margin-top: 16px; } .jr-card { padding: 17px; } .jr-form { grid-template-columns: 1fr; } }
 </style>
-<link rel="stylesheet" href="menu_principal.css">
+<link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
 </head>
 <body>
 <div class="java1">

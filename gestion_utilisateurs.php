@@ -93,7 +93,7 @@ unset($_SESSION['flash_utilisateurs']);
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Utilisateurs</title>
     <link rel="stylesheet" href="chelsea1.css">
-    <link rel="stylesheet" href="menu_principal.css">
+    <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
     <style>
         body { margin: 0; background: #e1e1e1; color: #222; font-family: Arial, sans-serif; }
         .ut-layout { width: min(1100px, calc(100% - 32px)); margin: 28px auto 56px; display: grid; gap: 18px; }
