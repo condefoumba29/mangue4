@@ -67,13 +67,6 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
 
-// Sessions ouvertes par un compte non autorisé (ou avant la restriction) : on les ferme.
-if (!empty($_SESSION['utilisateur_id'])
-    && !emailConnexionAutorisee((string) ($_SESSION['utilisateur_email'] ?? ''))) {
-    $_SESSION = [];
-    session_regenerate_id(true);
-}
-
 if (empty($_SESSION['utilisateur_id'])) {
     if (basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'recherche_comptes.php') {
         http_response_code(401);

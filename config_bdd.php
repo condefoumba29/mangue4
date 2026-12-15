@@ -26,26 +26,3 @@ if (!defined('BDD_HOTE')) {
     define('BDD_MOT_DE_PASSE', is_string($bddMotDePasse) ? $bddMotDePasse : '');
     unset($bddVariable, $bddMotDePasse);
 }
-
-// Accès restreint : inscriptions fermées et connexion réservée aux adresses e-mail
-// listées dans AUTH_EMAILS_AUTORISES (à définir dans config_bdd.local.php, non versionné).
-// Si la liste n'est pas définie, plus personne ne peut se connecter.
-if (!defined('INSCRIPTIONS_OUVERTES')) {
-    define('INSCRIPTIONS_OUVERTES', false);
-}
-
-if (!function_exists('emailConnexionAutorisee')) {
-    function emailConnexionAutorisee(string $email): bool
-    {
-        if (!defined('AUTH_EMAILS_AUTORISES') || !is_array(AUTH_EMAILS_AUTORISES)) {
-            return false;
-        }
-        $email = strtolower(trim($email));
-        foreach (AUTH_EMAILS_AUTORISES as $autorise) {
-            if ($email !== '' && $email === strtolower(trim((string) $autorise))) {
-                return true;
-            }
-        }
-        return false;
-    }
-}
