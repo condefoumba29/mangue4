@@ -66,13 +66,92 @@
     white-space: nowrap;
 }
 
-@media (max-width: 640px) {
+.menu-principal li.sous-menu-ouvert > ul {
+    display: block;
+}
+
+/* Bouton « Menu » : visible seulement sur téléphone. */
+.menu-principal .menu-bascule {
+    display: none;
+}
+
+/* ================= Téléphone et petite tablette ================= */
+@media (max-width: 760px) {
+    /* --- Menu repliable --- */
+    .menu-principal .menu-bascule {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 48px;
+        padding: 10px 16px;
+        border: 0;
+        background: transparent;
+        color: #222;
+        font: 600 16px Arial, sans-serif;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .menu-bascule-icone,
+    .menu-bascule-icone::before,
+    .menu-bascule-icone::after {
+        display: block;
+        width: 20px;
+        height: 2px;
+        background: #222;
+        transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .menu-bascule-icone {
+        position: relative;
+    }
+
+    .menu-bascule-icone::before,
+    .menu-bascule-icone::after {
+        content: "";
+        position: absolute;
+        left: 0;
+    }
+
+    .menu-bascule-icone::before { top: -6px; }
+    .menu-bascule-icone::after { top: 6px; }
+
+    .menu-ouvert .menu-bascule-icone { background: transparent; }
+    .menu-ouvert .menu-bascule-icone::before { transform: translateY(6px) rotate(45deg); }
+    .menu-ouvert .menu-bascule-icone::after { transform: translateY(-6px) rotate(-45deg); }
+
     .menu-principal > ul {
+        display: none;
+        border-top: 1px solid #b5b5b5;
+    }
+
+    .menu-principal.menu-ouvert > ul {
+        display: block;
+    }
+
+    /* Les anciennes feuilles (mangue6.css…) mettent « nav ul li » en inline-block. */
+    .menu-principal li {
         display: block;
     }
 
     .menu-principal > ul > li {
         border-bottom: 1px solid #b5b5b5;
+    }
+
+    .menu-principal a {
+        padding: 13px 16px;
+        font-size: 16px;
+    }
+
+    .menu-principal > ul > li > a[aria-haspopup]::after {
+        content: "▾";
+        float: right;
+        transition: transform 0.2s ease;
+    }
+
+    .menu-principal > ul > li.sous-menu-ouvert > a::after {
+        transform: rotate(180deg);
     }
 
     .menu-principal li ul {
@@ -82,7 +161,123 @@
         box-shadow: none;
     }
 
+    /* Au toucher, seul le clic ouvre un sous-menu (pas le survol ni le focus). */
+    .menu-principal li:hover > ul,
     .menu-principal li:focus-within > ul {
+        display: none;
+    }
+
+    .menu-principal li.sous-menu-ouvert > ul {
         display: block;
+    }
+
+    .menu-principal li ul a {
+        padding: 12px 16px 12px 30px;
+        white-space: normal;
+    }
+
+    /* Anciennes pages (grand livre, balance, journaux…) : la barre d'icônes de gauche
+       est remplacée par le bouton « Menu ». */
+    body .java3 {
+        display: block !important;
+    }
+
+    body .java3 > .java4 {
+        display: none !important;
+    }
+
+    body .tableau2 {
+        margin-left: 8px !important;
+        margin-right: 8px !important;
+    }
+
+    /* Champs de saisie : texte à 16 px (évite le zoom automatique sur iPhone). */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+    select,
+    textarea {
+        font-size: 16px;
+    }
+
+    /* Boutons plus faciles à toucher. */
+    button,
+    input[type="submit"],
+    input[type="button"],
+    .btn {
+        min-height: 40px;
+    }
+
+    h1 {
+        font-size: 1.45rem;
+        overflow-wrap: anywhere;
+    }
+
+    h2 {
+        font-size: 1.2rem;
+        overflow-wrap: anywhere;
+    }
+}
+
+/* ================= Téléphone ET tablette (jusqu'à 1180 px) =================
+   Mise en page générale : rien ne dépasse de l'écran. Le menu reste horizontal
+   sur tablette (les rubriques s'ouvrent au toucher). */
+@media (max-width: 1180px) {
+    html {
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        min-width: 0 !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+
+    /* Les blocs à largeur fixe (600 px, 1300 px…) rétrécissent à la taille de l'écran.
+       min-width: 0 empêche un tableau large d'élargir toute la grille ou la colonne qui le contient. */
+    body *:not(td):not(th):not(tr):not(thead):not(tbody):not(tfoot):not(col):not(colgroup) {
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    /* Les tableaux larges défilent horizontalement au lieu de déborder. */
+    body table {
+        display: block;
+        width: auto !important;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Anciennes pages : hauteurs et largeurs fixes libérées. */
+    body .java1,
+    body .java3 {
+        height: auto !important;
+    }
+
+    body .java3 > .java4 {
+        flex: 0 0 46px;
+    }
+
+    body .tableau2 {
+        flex: 1 1 auto;
+        width: auto !important;
+        height: auto !important;
+        margin-right: 8px !important;
+    }
+
+    body .tableau2 form {
+        display: flex !important;
+    }
+
+    img,
+    svg,
+    canvas,
+    video {
+        height: auto;
+    }
+
+    input,
+    select,
+    textarea {
+        max-width: 100%;
     }
 }

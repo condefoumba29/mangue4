@@ -67,6 +67,11 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
 
+// Pages réservées aux utilisateurs connectés : jamais mises en cache (navigateur, serveur
+// ou CDN), sinon on peut voir une ancienne copie avec un jeton de formulaire périmé.
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
+
 if (empty($_SESSION['utilisateur_id'])) {
     if (basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'recherche_comptes.php') {
         http_response_code(401);

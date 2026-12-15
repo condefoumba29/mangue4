@@ -14,11 +14,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$csrf = $_POST['csrf_token'] ?? '';
-if (!is_string($csrf) || empty($_SESSION['csrf_auth']) || !hash_equals($_SESSION['csrf_auth'], $csrf)) {
-    http_response_code(403);
-    exit('Formulaire expiré. Revenez à la page de connexion.');
-}
+// Pas de blocage si le jeton CSRF est périmé (page restée ouverte ou mise en cache) :
+// se déconnecter ne présente pas de risque, et le cookie de session SameSite=Lax
+// n'est de toute façon pas envoyé par un formulaire venant d'un autre site.
+header('Cache-Control: no-store, private');
 
 $_SESSION = [];
 $params = session_get_cookie_params();

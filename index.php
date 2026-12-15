@@ -10,6 +10,9 @@ session_set_cookie_params([
     'samesite' => 'Lax',
 ]);
 session_start();
+// La page contient un jeton de formulaire lié à la session : jamais de mise en cache.
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 require_once __DIR__ . '/url_crypto.php';
 normaliserParametresGetChiffres();
 

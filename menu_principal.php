@@ -1,5 +1,8 @@
 <nav class="menu-principal" aria-label="Menu principal">
-    <ul>
+    <button type="button" class="menu-bascule" aria-expanded="false" aria-controls="menu-principal-liste">
+        <span class="menu-bascule-icone" aria-hidden="true"></span>Menu
+    </button>
+    <ul id="menu-principal-liste">
         <li>
             <a href="#">Traitement</a>
             <ul>
@@ -52,3 +55,35 @@
         </li>
     </ul>
 </nav>
+<script>
+(function () {
+    var nav = document.currentScript.previousElementSibling;
+    if (!nav || !nav.classList.contains('menu-principal')) return;
+    var bouton = nav.querySelector('.menu-bascule');
+    // Bouton « Menu » (téléphone) : ouvre ou ferme la liste.
+    bouton.addEventListener('click', function () {
+        var ouvert = nav.classList.toggle('menu-ouvert');
+        bouton.setAttribute('aria-expanded', ouvert ? 'true' : 'false');
+    });
+    // Rubriques (Traitement, États…) : au toucher, on ouvre/ferme le sous-menu
+    // au lieu de suivre le lien « # ».
+    nav.querySelectorAll('#menu-principal-liste > li > a').forEach(function (lien) {
+        var sousMenu = lien.nextElementSibling;
+        if (!sousMenu || lien.getAttribute('href') !== '#') return;
+        lien.setAttribute('aria-haspopup', 'true');
+        lien.addEventListener('click', function (e) {
+            e.preventDefault();
+            var li = lien.parentElement;
+            var ouvrir = !li.classList.contains('sous-menu-ouvert');
+            nav.querySelectorAll('.sous-menu-ouvert').forEach(function (autre) { autre.classList.remove('sous-menu-ouvert'); });
+            if (ouvrir) li.classList.add('sous-menu-ouvert');
+        });
+    });
+    // Toucher en dehors du menu : on referme les sous-menus.
+    document.addEventListener('click', function (e) {
+        if (!nav.contains(e.target)) {
+            nav.querySelectorAll('.sous-menu-ouvert').forEach(function (li) { li.classList.remove('sous-menu-ouvert'); });
+        }
+    });
+})();
+</script>
