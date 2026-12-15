@@ -1,0 +1,216 @@
+.journal-year-filter {
+    display: inline-flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 0 auto;
+    padding: 8px 12px;
+    border: 1px solid #cfcfcf;
+    border-radius: 4px;
+    background: #f5f5f5;
+}
+
+.journal-year-filter label {
+    font-weight: bold;
+    color: #333;
+}
+
+.journal-year-filter input {
+    box-sizing: border-box;
+    width: 100px;
+    height: 28px;
+    padding: 4px 8px;
+    border: 1px solid #a9a7a7;
+    border-radius: 4px;
+    background: #fff;
+    color: #333;
+    font: inherit;
+}
+
+.journal-year-filter input:focus {
+    border-color: #686868;
+    outline: 2px solid rgba(104, 104, 104, 0.2);
+}
+
+.journal-year-filter button {
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid #a9a7a7;
+    border-radius: 4px;
+    background: #686868;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.journal-year-filter button:hover {
+    background: #555;
+}
+
+.journal-year-filter button:focus-visible {
+    outline: 3px solid rgba(104, 104, 104, 0.3);
+    outline-offset: 2px;
+}
+
+.journal-home {
+    box-sizing: border-box;
+    width: min(900px, calc(100% - 40px));
+    margin: 36px auto;
+    padding: 28px;
+    border: 1px solid #cfcfcf;
+    border-radius: 4px;
+    background: #f5f5f5;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+}
+
+.journal-home-header {
+    margin-bottom: 22px;
+    text-align: center;
+}
+
+.journal-home-eyebrow {
+    margin-bottom: 8px;
+    color: #686868;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.journal-home-header h1 {
+    margin: 0 0 8px;
+    color: #333;
+    font-size: clamp(22px, 4vw, 30px);
+}
+
+.journal-home-header > p:last-child {
+    margin: 0;
+    color: #666;
+    font-size: 14px;
+}
+
+.journal-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 12px;
+}
+
+.journal-option {
+    display: flex;
+    min-height: 100px;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid #cfcfcf;
+    border-radius: 4px;
+    background: #fff;
+    color: #333;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.journal-option:hover {
+    transform: translateY(-2px);
+    border-color: #999;
+    background: #fafafa;
+}
+
+.journal-option:focus-visible {
+    outline: 3px solid rgba(104, 104, 104, 0.3);
+    outline-offset: 2px;
+}
+
+.journal-option-number {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    place-items: center;
+    border-radius: 4px;
+    background: #686868;
+    color: #fff;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.journal-option-content {
+    display: grid;
+    flex: 1;
+    gap: 6px;
+}
+
+.journal-option-content strong {
+    font-size: 15px;
+}
+
+.journal-option-content > span {
+    color: #666;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.journal-option-arrow {
+    color: #686868;
+    font-size: 22px;
+}
+
+.journal-action-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 28px 16px 18px;
+}
+
+.journal-action-links a {
+    display: inline-flex;
+    min-height: 36px;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 14px;
+    border: 1px solid #a9a7a7;
+    border-radius: 4px;
+    background: #686868;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.journal-action-links a:hover {
+    border-color: #555;
+    background: #555;
+}
+
+.journal-action-links a:focus-visible {
+    outline: 3px solid rgba(104, 104, 104, 0.3);
+    outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+    .journal-year-filter {
+        max-width: calc(100% - 24px);
+    }
+
+    .journal-home {
+        width: calc(100% - 24px);
+        margin: 20px auto;
+        padding: 18px;
+    }
+
+    .journal-options {
+        grid-template-columns: 1fr;
+    }
+
+    .journal-action-links {
+        gap: 8px;
+        margin: 20px 12px 14px;
+    }
+
+    .journal-action-links a {
+        flex: 1 1 140px;
+    }
+
+}

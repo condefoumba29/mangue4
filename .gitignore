@@ -1,0 +1,38 @@
+# === Secrets et configuration locale — NE JAMAIS committer ===
+url_encryption.key
+*.key
+.env
+.env.*
+config_bdd.local.php
+config_local.php
+
+# === Dumps et sauvegardes de base de données (données réelles) ===
+*.sql
+*.sql.gz
+*.dump
+*.bak
+
+# === Journaux et fichiers temporaires ===
+*.log
+derniere_erreur.log
+derniere_page.html
+/sessions/
+*.tmp
+*.cache
+
+# === Système d'exploitation ===
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# === Éditeurs / IDE ===
+.vscode/
+.idea/
+*.swp
+*~
+
+# === Claude Code ===
+.claude/
+settings.local.json

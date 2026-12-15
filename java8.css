@@ -1,0 +1,784 @@
+*{
+margin:0px;
+}
+
+
+
+
+
+
+/* Style de base du menu */
+nav {
+  background-color: #c9c9c9;
+  font-family: Arial, sans-serif;
+border-bottom:solid 1px #959494;
+}
+
+nav ul {
+  list-style-type: none;
+  margin: 0;
+  padding: 0;
+}
+
+nav ul li {
+  position: relative; /* N�cessaire pour le positionnement du sous-menu */
+  display: inline-block;
+}
+
+nav ul li a {
+  display: block;
+    color: #000000;
+    text-decoration: none;
+    padding: 6px 20px;
+    transition: background 0.3s;
+
+}
+
+nav ul li a:hover {
+  background-color: #999696;
+color:white;
+
+}
+
+/* Sous-menu cach� par d�faut */
+nav ul li ul {
+  display: none;
+  position: absolute;
+  top: 100%; /* Positionn� juste en dessous du menu parent */
+  left: 0;
+  background-color: #e1e1e1;
+  min-width: 150px;
+  z-index: 1000;
+}
+
+nav ul li ul li {
+  display: block;
+ /* Les �l�ments du sous-menu s'empilent verticalement */
+}
+
+nav ul li ul li a {
+  padding: 10px 20px;
+
+}
+
+/* Affichage du sous-menu au survol du parent */
+nav ul li:hover > ul {
+  display: block;
+}
+
+
+.java3{
+display:flex;
+height:496px;
+}
+
+.java4{
+width:46px;
+height:900px;
+background-color: #c9c9c9;
+margin-top:0px;
+border-bottom:solid 1px #959494;
+
+}
+.java1{
+background-color:#e1e1e1;
+height:1300px;
+
+}
+
+.java8{
+background-image:url('https://img.icons8.com/?size=100&id=14092&format=png&color=737373');
+background-size:contain;
+background-repeat:no-repeat;
+width: 46px;
+    height: 39px;
+    margin-top: 36px;
+}
+
+.java9{
+background-image:url('https://img.icons8.com/?size=100&id=fICvV3JK3GbG&format=png&color=737373');
+background-size:contain;
+background-repeat:no-repeat;
+width: 46px;
+    height: 39px;
+    margin-top: 36px;
+margin-left:4px;
+}
+
+.oiseau1{
+background-image:url('https://img.icons8.com/?size=100&id=R9h9mB9fs2D7&format=png&color=737373');
+background-size:contain;
+background-repeat:no-repeat;
+width: 46px;
+    height: 39px;
+    margin-top: 36px;
+}
+
+.oiseau2{
+background-image:url('https://img.icons8.com/?size=100&id=rATNJXukPnNS&format=png&color=737373');
+background-size:contain;
+background-repeat:no-repeat;
+width: 46px;
+    height: 39px;
+    margin-top: 36px;
+}
+.oiseau3{
+background-image:url('https://img.icons8.com/?size=100&id=65704&format=png&color=737373');
+background-size:contain;
+background-repeat:no-repeat;
+width: 46px;
+    height: 39px;
+    margin-top: 36px;
+}
+
+.oiseau4{
+background-image:url('https://img.icons8.com/?size=100&id=7695&format=png&color=737373');
+background-size:contain;
+background-repeat:no-repeat;
+width: 46px;
+    height: 39px;
+    margin-top: 36px;
+}
+
+.oiseau6{
+
+  width: 100%;
+    height: 29px; 
+background-color:#686868;
+   text-align:center;
+font-size:18px;
+color:white;
+padding-top:9px;
+   
+}
+
+
+.mangue8{
+display:flex;
+}
+
+.course2{
+height:600px;
+}
+
+.mangue9{
+display:flex;
+}
+
+.java6{
+
+margin-left: 100px;
+    margin-top: 48px;
+    width: 1300px;
+}
+.date{
+width: 300px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+    margin-top: 36px;
+}
+
+.compte{
+width: 218px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+}
+
+.mangue1{
+width:480px;
+height:28px;
+ margin-top: 36px;
+}
+.libelle{
+width: 400px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+}
+
+.piece{
+width: 180px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+   
+
+}
+.mangue9{
+
+width:480px;
+height:28px;
+ margin-top: 36px;
+}
+
+.intitule_compte{
+width: 398px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+
+}
+
+.goyave1{
+display:flex;
+}
+
+.debit{
+width: 200px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+    margin-top: 36px;
+}
+
+
+.credit{
+width: 200px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+}
+
+
+.goyave3{
+display:flex;
+margin-top:20px;
+
+    color: white;
+margin-left:0px;
+    background-color: #e1e1e1;
+}
+
+.enregistrer{
+height:28px;
+margin-top:16px;
+margin-left:928px;
+background-color: #c1c1c1;
+}
+
+.supprimer{
+height:28px;
+margin-top:0px;
+margin-left:1128px;
+background-color: #c1c1c1;
+}
+
+.ajouter{
+height:28px;
+margin-top:16px;
+margin-left:938px;
+background-color: #c1c1c1;
+
+}
+
+
+.goyave2{
+
+    padding: 40px;
+    border: solid 1px #a9a9a9;
+    border-radius: 4px;
+    background-color: #c9c8c8;
+    width: 1030px;
+}
+
+ 
+
+       
+        }
+        h2 {
+            text-align: center;
+            color: #333;
+        }
+
+        /* Conteneur pour rendre le tableau responsive */
+        .tableau1 {
+            overflow-x: auto;
+            background: white;
+            
+            
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+     margin-left:116px;
+margin-top:46px;
+width:1080px;
+        }
+
+        /* Style du tableau */
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            
+        }
+
+    
+ .tableau1 td {
+          height:38px;
+            text-align: center;
+             border-right: solid 1px #c9c9c9;
+ border-left: solid 1px #c9c9c9;
+        }
+
+      
+ .tableau1 th {
+             background-color:#b8b8b8;
+            color: black;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+height:38px;
+ border-right: solid 1px #c9c9c9;
+ border-left: solid 1px #c9c9c9;
+ border-top: solid 1px #c9c9c9;
+
+
+        }
+
+
+
+        /* Alternance de couleurs */
+        tr:nth-child(even) {
+            background-color: #f1f1f1;}
+ 
+tr:hover {
+        background-color: #c1c1c1; /* Couleur de survol */
+        cursor: pointer;
+        }
+
+ tr a {
+        text-decoration: none;
+        color: inherit;
+        display: block; /* Rend le lien cliquable sur toute la cellule */
+        width: 100%;
+        height: 100%;
+
+}
+
+.tableau1 tr:last-child {
+            border-bottom: solid 1px #c9c9c9;}
+ 
+
+
+
+
+      .banane1{
+width: 800px;
+    height: 480px;
+    background-color: #c9c8c8;
+    margin-left: 380px;
+    margin-top: 60px;
+text-align:center;
+}
+
+  .banane2{
+display:flex;
+}
+
+
+
+
+.code_journal{
+width: 180px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+    margin-left: 74px;
+    margin-top: 64px;
+
+}
+
+.type{
+width: 318px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+    margin-left: 74px;
+    margin-top: 64px;
+}
+
+  .banane6{
+display:flex;
+margin-top: 30px;
+}
+
+
+
+
+.intitule{
+width: 380px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+    margin-left: 74px;
+    margin-top: 64px;
+}
+
+.Compte{
+width: 176px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+    margin-left: 16px;
+    margin-top: 0px;
+}
+
+
+.document1{
+
+   
+    height: 900px;
+   
+}
+
+
+.document2{
+display: flex;
+    width: 1300px;
+    height: 600px;
+    background-color: #b8b8b8;
+    margin-top: 46px;
+
+margin-left: 108px;
+}
+
+.document3{
+width: 280px;
+    height: 40px;
+    background-color: #787878;
+    color: white;
+    border-right: solid 1px #9f9696;
+    padding-left: 8px;
+    padding-top: 8px;
+}
+
+.document4{
+width: 280px;
+    height: 40px;
+    background-color: #787878;
+    color: white;
+    border-right: solid 1px #9f9696;
+    padding-left: 8px;
+    padding-top: 8px;
+}
+
+.document6{
+width: 280px;
+    height: 40px;
+    background-color: #787878;
+    color: white;
+    border-right: solid 1px #9f9696;
+    padding-left: 8px;
+    padding-top: 8px;
+}
+
+.document8{
+width: 480px;
+    height: 40px;
+    background-color: #787878;
+    color: white;
+    padding-left: 8px;
+    padding-top: 8px;
+}
+
+
+
+
+
+
+
+
+
+ /* Conteneur pour rendre le tableau responsive */
+        .tableau2 {
+            overflow-x: auto;
+            background: white;
+            
+            
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+     margin-left:35px;
+margin-top:40px;
+width:1380px;
+height:413px;
+
+        }
+
+        /* Style du tableau */
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            
+        }
+
+       .tableau2 th {
+         padding-top:11px;
+            text-align: center;
+border-right:solid 1px#c9c9c9;
+border-left:solid 1px #c9c9c9;
+   border-top:solid 1px #c9c9c9;         
+        }
+ .tableau2 td {
+         padding-top:8px;
+            height:36px;
+         text-align: center;
+border-right:solid 1px #c9c9c9;
+border-left:solid 1px #c9c9c9;
+               
+        }
+       
+
+
+.tableau2 th {
+          height:28px;  
+ background-color:#b8b8b8;
+            color: black;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+
+        }
+
+
+
+        /* Alternance de couleurs */
+        tr:nth-child(even) {
+            background-color: #f1f1f1;}
+ 
+tr:hover {
+        background-color: #c1c1c1; /* Couleur de survol */
+        cursor: pointer;
+        }
+
+ tr a {
+        text-decoration: none;
+        color: inherit;
+        display: block; /* Rend le lien cliquable sur toute la cellule */
+        width: 100%;
+        height: 100%;
+
+}
+
+ .tableau2 tr:last-child {
+            border-bottom: solid 1px #c9c9c9;}
+ 
+
+
+
+
+ /* Conteneur pour rendre le tableau responsive */
+        .tableau4 {
+            overflow-x: auto;
+            background: white;
+            
+            
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+     margin-left:35px;
+margin-top:40px;
+width:1380px;
+height:413px;
+
+        }
+
+        /* Style du tableau */
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            
+        }
+
+       
+            
+       
+ .tableau4 td {
+         
+            padding:16px;
+         text-align: center;
+border-right:solid 1px #c9c9c9;
+border-left:solid 1px #c9c9c9;
+               
+        }
+       
+
+
+.tableau4 th {
+          height:28px;  
+ background-color:#b8b8b8;
+            color: black;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+border-top:solid 1px #c9c9c9;
+padding-top:8px;
+text-align: center;
+border-right:solid 1px #c9c9c9;
+border-left:solid 1px #c9c9c9;
+        }
+
+
+
+        /* Alternance de couleurs */
+        tr:nth-child(even) {
+            background-color: #f1f1f1;}
+ 
+tr:hover {
+        background-color: #c1c1c1; /* Couleur de survol */
+        cursor: pointer;
+        }
+
+ tr a {
+        text-decoration: none;
+        color: inherit;
+        display: block; /* Rend le lien cliquable sur toute la cellule */
+        width: 100%;
+        height: 100%;
+
+}
+
+ .tableau4 tr:last-child {
+            border-bottom: solid 1px #c9c9c9;}
+ 
+ .tableau4 td:last-child {
+            border-left: solid 1px #c9c9c9;}
+
+
+
+
+  .tableau8 {
+            overflow-x: auto;
+            background: white;
+            
+            
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+     margin-left:195px;
+margin-top:86px;
+width:1000px;
+        }
+
+        /* Style du tableau */
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            
+        }
+
+     .tableau8 td {
+          height:38px;
+            text-align: center;
+            
+        }
+
+       .tableau8 th {
+             background-color:#b8b8b8;
+            color: black;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+height:28px;
+ 
+        }
+
+
+
+        /* Alternance de couleurs */
+        tr:nth-child(even) {
+            background-color: #f1f1f1;}
+ 
+tr:hover {
+        background-color: #c1c1c1; /* Couleur de survol */
+        cursor: pointer;
+        }
+
+ tr a {
+        text-decoration: none;
+        color: inherit;
+        display: block; /* Rend le lien cliquable sur toute la cellule */
+        width: 100%;
+        height: 100%;
+
+}
+
+
+
+.course4 {
+            overflow-x: auto;
+    background: white;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    margin-left: 146px;
+    margin-top: 4px;
+    width: 1113px;
+    height: 265px;
+        }
+
+        /* Style du tableau */
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            
+        }
+
+     .course4 td {
+          height:38px;
+            text-align: center;
+            
+        }
+
+       .course4 th {
+             background-color:#b8b8b8;
+            color: black;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+height:28px;
+ 
+        }
+
+
+
+        /* Alternance de couleurs */
+        tr:nth-child(even) {
+            background-color: #f1f1f1;}
+ 
+tr:hover {
+        background-color: #c1c1c1; /* Couleur de survol */
+        cursor: pointer;
+        }
+
+ tr a {
+        text-decoration: none;
+        color: inherit;
+        display: block; /* Rend le lien cliquable sur toute la cellule */
+        width: 100%;
+        height: 100%;
+
+}
+
+
+.barca1{
+margin-top:16px;
+
+
+}
+
+.barca2{
+width: 329px;
+    height: 19px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+margin-top:16px;
+}
+
+.date_compte{
+width: 400px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+    
+}
+.ajouter_compte{
+height:28px;
+margin-top:16px;
+margin-left:18px;
+background-color: #c1c1c1;
+
+}
+.type_journal{
+width: 298px;
+    height: 26px;
+    border: solid 1px #a9a7a7;
+    border-radius: 4px;
+margin-top: 28px;
+}

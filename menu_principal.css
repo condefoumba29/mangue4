@@ -1,0 +1,88 @@
+.menu-principal {
+    position: relative;
+    z-index: 1000;
+    border-bottom: 1px solid #959494;
+    background: #c9c9c9;
+    font-family: Arial, sans-serif;
+}
+
+.menu-principal,
+.menu-principal * {
+    box-sizing: border-box;
+}
+
+.menu-principal ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.menu-principal > ul {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.menu-principal li {
+    position: relative;
+}
+
+.menu-principal a {
+    display: block;
+    padding: 8px 18px;
+    color: #222;
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.menu-principal > ul > li > a {
+    font-weight: 600;
+}
+
+.menu-principal a:hover,
+.menu-principal a:focus-visible {
+    outline: none;
+    background: #999696;
+    color: #fff;
+}
+
+.menu-principal li ul {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    display: none;
+    min-width: 220px;
+    border: 1px solid #c5c5c5;
+    background: #e1e1e1;
+    box-shadow: 0 4px 9px rgba(0, 0, 0, 0.15);
+}
+
+.menu-principal li:hover > ul,
+.menu-principal li:focus-within > ul {
+    display: block;
+}
+
+.menu-principal li ul a {
+    padding: 9px 14px;
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .menu-principal > ul {
+        display: block;
+    }
+
+    .menu-principal > ul > li {
+        border-bottom: 1px solid #b5b5b5;
+    }
+
+    .menu-principal li ul {
+        position: static;
+        min-width: 0;
+        border: 0;
+        box-shadow: none;
+    }
+
+    .menu-principal li:focus-within > ul {
+        display: block;
+    }
+}
