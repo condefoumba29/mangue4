@@ -80,6 +80,16 @@ try {
         }
     }
     $parDefaut = anneeComptableParDefaut();
+    // Une année par défaut comprise dans un exercice défini (ex. 2026 dans l'exercice 2027 du 11/12/2026 au
+    // 31/12/2027) : on propose cet exercice, sans créer une année civile qui le chevauche.
+    if (!isset($exercices[$parDefaut])) {
+        foreach ($exercices as $numeroExercice => $periodeExercice) {
+            if ($parDefaut . '-01-01' <= $periodeExercice['fin'] && $parDefaut . '-12-31' >= $periodeExercice['debut']) {
+                $parDefaut = (int) $numeroExercice;
+                break;
+            }
+        }
+    }
     if (!isset($exercices[$parDefaut])) {
         $exercices[$parDefaut] = ['debut' => $parDefaut . '-01-01', 'fin' => $parDefaut . '-12-31'];
     }
