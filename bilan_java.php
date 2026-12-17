@@ -209,6 +209,19 @@ try {
         $groupes[$cote][$racine]['solde'] += $montant;
     }
 
+    // Résultats des exercices antérieurs : présentés au compte 121 (bénéfice) ou 129 (perte), report à nouveau.
+    if (abs($resultatsAnterieurs) > 0.005) {
+        $compteReport = $resultatsAnterieurs > 0 ? '121' : '129';
+        if (!isset($groupes['passif'][$compteReport])) {
+            $groupes['passif'][$compteReport] = [
+                'compte' => $compteReport,
+                'intitule' => $compteReport === '121' ? 'Report à nouveau créditeur' : 'Report à nouveau débiteur',
+                'solde' => 0.0,
+            ];
+        }
+        $groupes['passif'][$compteReport]['solde'] += $resultatsAnterieurs;
+    }
+
     foreach (['actif', 'passif'] as $cote) {
         $lignesCote = $groupes[$cote];
         ksort($lignesCote, SORT_STRING);
@@ -226,14 +239,6 @@ try {
         }
     }
 
-    if (abs($resultatsAnterieurs) > 0.005) {
-        $passifs[] = [
-            'compte' => 'Report',
-            'intitule' => 'Résultats des exercices antérieurs (à ajouter au compte 121 pour le report à nouveau)',
-            'solde' => $resultatsAnterieurs,
-        ];
-        $totalPassif += $resultatsAnterieurs;
-    }
 
     if (abs($resultatExercice) > 0.005) {
         $passifs[] = [
