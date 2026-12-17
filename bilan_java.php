@@ -92,6 +92,11 @@ try {
     // Période : l'année civile choisie (du 1er janvier au 31 décembre).
     $debutExercice = sprintf('%04d-01-01', $anneeSelection);
     $finExercice = sprintf('%04d-12-31', $anneeSelection);
+    // Une année sans aucune écriture datée de cette année n'affiche rien, comme les autres pages.
+    $compterAnnee = $pdo->prepare("SELECT COUNT(*) FROM comptes_syscohada8
+        WHERE date BETWEEN :debut AND :fin AND compte > 0 AND (COALESCE(debit, 0) <> 0 OR COALESCE(credit, 0) <> 0)");
+    $compterAnnee->execute([":debut" => $debutExercice, ":fin" => $finExercice]);
+    $ecrituresAnnee = (int) $compterAnnee->fetchColumn();
     $tableExiste = static fn(string $table) => (int) $pdo->query(
         "SELECT COUNT(*) FROM information_schema.tables
          WHERE table_schema = DATABASE() AND table_name = " . $pdo->quote($table)
@@ -135,7 +140,7 @@ try {
 
     $resultatsAnterieurs = 0.0;
     $groupes = ["actif" => [], "passif" => []];
-    foreach ($requete->fetchAll() as $ligne) {
+    foreach ($ecrituresAnnee > 0 ? $requete->fetchAll() : [] as $ligne) {
         $compte = trim((string) $ligne['compte']);
         $classe = (int) substr($compte, 0, 1);
         $intitule = (string) $ligne['intitule'];
@@ -406,7 +411,7 @@ $nombreLignes = max(count($actifs), count($passifs));
                         <tbody>
                             <?php if ($nombreLignes === 0): ?>
                                 <tr>
-                                    <td colspan="6">Aucun solde de bilan trouvé pour l’année <?php echo (int) $anneeSelection; ?>.</td>
+                                    <td colspan="6">Aucune écriture pour l’année <?php echo (int) $anneeSelection; ?>.</td>
                                 </tr>
                             <?php else: ?>
                                 <?php for ($index = 0; $index < $nombreLignes; $index++): ?>

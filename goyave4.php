@@ -69,13 +69,46 @@ $mangue8 = $mangue6->prepare(
      ) AS plan
          ON plan.code = mouvements.compte
      GROUP BY mouvements.compte
-     ORDER BY CAST(mouvements.compte AS UNSIGNED), mouvements.compte"
+     ORDER BY mouvements.compte"
 );
 $mangue8->execute([
     ':annee' => $anneeSelectionnee,
     ':date_ouverture' => $dateOuvertureBalance,
 ]);
 $goyave1 = $mangue8->fetchAll();
+
+// Libellés de sous-comptes du plan qui ne sont qu'une suite (« dans la Région », « hors Région »…) :
+// on les complète avec le libellé du compte à 3 chiffres (« Achats de marchandises dans la Région »)
+// et on retire les renvois de notes « (1) ».
+$nettoyerLibelle = static function (string $libelle): string {
+    return trim((string) preg_replace('/\s*\(\d+\)\s*$/u', '', $libelle));
+};
+$libellesParents = [];
+$requeteDuPlan = $mangue6->prepare("SELECT COUNT(*) FROM comptes_syscohada WHERE TRIM(code) = :code");
+$estDuPlan = static function (string $code) use ($requeteDuPlan): bool {
+    $requeteDuPlan->execute([':code' => $code]);
+    return (int) $requeteDuPlan->fetchColumn() > 0;
+};
+foreach ($goyave1 as $ligneBalance) {
+    $libelleBalance = $nettoyerLibelle((string) $ligneBalance->libelle);
+    $premiereLettre = mb_substr($libelleBalance, 0, 1, 'UTF-8');
+    if ($premiereLettre !== '' && $premiereLettre === mb_strtolower($premiereLettre, 'UTF-8')
+        && $premiereLettre !== mb_strtoupper($premiereLettre, 'UTF-8') && strlen((string) $ligneBalance->compte) > 3 && $estDuPlan((string) $ligneBalance->compte)) {
+        $racine = substr((string) $ligneBalance->compte, 0, 3);
+        if (!array_key_exists($racine, $libellesParents)) {
+            $requeteParent = $mangue6->prepare("SELECT libelle FROM comptes_syscohada
+                WHERE TRIM(code) = :code AND libelle IS NOT NULL AND TRIM(libelle) <> '' LIMIT 1");
+            $requeteParent->execute([':code' => $racine]);
+            $parent = $nettoyerLibelle((string) ($requeteParent->fetchColumn() ?: ''));
+            $libellesParents[$racine] = $parent === '' ? '' : mb_strtoupper(mb_substr($parent, 0, 1, 'UTF-8'), 'UTF-8')
+                . mb_strtolower(mb_substr($parent, 1, null, 'UTF-8'), 'UTF-8');
+        }
+        if ($libellesParents[$racine] !== '') {
+            $libelleBalance = $libellesParents[$racine] . ' ' . $libelleBalance;
+        }
+    }
+    $ligneBalance->libelle = $libelleBalance;
+}
 
 // Lignes réellement affichées : identiques au détail, sauf en vue collective où les
 // comptes de tiers sont agrégés sous leur compte collectif (une ligne "411 Clients"...).
