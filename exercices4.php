@@ -93,7 +93,7 @@ function echapperExercice($valeur) {
                             <td><?php echo (int) $cloture['exercice']; ?></td>
                             <td><?php echo echapperExercice($cloture['date_cloture']); ?></td>
                             <td><?php echo echapperExercice($cloture['date_ouverture']); ?></td>
-                            <td><?php echo echapperExercice(number_format((float) $cloture['resultat_net'], 2, ',', ' ')); ?></td>
+                            <td><?php echo echapperExercice(number_format((float) $cloture['resultat_net'], 0, ',', ' ')); ?></td>
                             <td><span class="muted">Définitif</span></td>
                         </tr>
                     <?php endforeach; ?>

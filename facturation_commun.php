@@ -67,7 +67,7 @@ function factPdo(): PDO
         telephone VARCHAR(80) NOT NULL DEFAULT '',
         email VARCHAR(150) NOT NULL DEFAULT '',
         identifiant_fiscal VARCHAR(150) NOT NULL DEFAULT '',
-        devise VARCHAR(20) NOT NULL DEFAULT 'FCFA',
+        devise VARCHAR(20) NOT NULL DEFAULT 'GNF',
         taux_tva DECIMAL(5,2) NOT NULL DEFAULT 18.00,
         compte_vente VARCHAR(12) NOT NULL DEFAULT '7011',
         compte_achat VARCHAR(12) NOT NULL DEFAULT '6011',
@@ -77,6 +77,8 @@ function factPdo(): PDO
         PRIMARY KEY (id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $pdo->exec('INSERT IGNORE INTO facturation_parametres (id) VALUES (1)');
+    // Monnaie : franc guinéen (les anciens paramètres en FCFA sont convertis).
+    $pdo->exec("UPDATE facturation_parametres SET devise = 'GNF' WHERE devise IN ('FCFA', 'F CFA', 'XOF')");
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS documents_commerciaux (
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -170,7 +172,7 @@ function factNombre($valeur): float
 
 function factMontant($valeur): string
 {
-    return number_format((float) $valeur, 2, ',', ' ');
+    return number_format((float) $valeur, 0, ',', ' ');
 }
 
 function factQuantite($valeur): string

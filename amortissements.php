@@ -497,7 +497,7 @@ foreach ($immobilisations as $immobilisation) {
         <input type="number" name="duree_annees" min="1" max="100" step="1" required value="<?php echo echapper($saisie['duree_annees']); ?>">
       </label>
       <label>Valeur d’origine
-        <input type="number" name="valeur_origine" min="1" step="1" required value="<?php echo echapper($saisie['valeur_origine']); ?>" placeholder="FCFA">
+        <input type="number" name="valeur_origine" min="1" step="1" required value="<?php echo echapper($saisie['valeur_origine']); ?>" placeholder="GNF">
       </label>
       <label>Valeur résiduelle
         <input type="number" name="valeur_residuelle" min="0" step="1" value="<?php echo echapper($saisie['valeur_residuelle']); ?>">

@@ -79,14 +79,26 @@ try {
         ];
     }
 
-    // 2. Écritures de l'année sur les comptes de ces tiers
+    // 2. Écritures jusqu'à la fin de l'année choisie (créances encore ouvertes des années précédentes comprises)
     //    (les lignes de création de compte n'ont pas de date : elles sont exclues).
     if ($balanceAgee !== []) {
         $conditions = [];
         $parametres = [
-            ':annee' => $anneeSelection,
-            ':annee_date' => $anneeSelection,
+            ':fin' => $anneeSelection . '-12-31',
         ];
+        // Pièces d'à-nouveau et de clôture de « Fin d'exercice » : exclues. Les factures et règlements d'origine
+        // des exercices précédents sont repris à leur vraie date, pour une ancienneté juste après une clôture.
+        $piecesExclues = [];
+        if ((int) $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'exercices_comptables'")->fetchColumn() > 0) {
+            foreach ($pdo->query('SELECT piece_cloture, piece_ouverture FROM exercices_comptables') as $ligneExercice) {
+                foreach (['piece_cloture', 'piece_ouverture'] as $colonne) {
+                    if (!empty($ligneExercice[$colonne])) {
+                        $piecesExclues[] = (int) $ligneExercice[$colonne];
+                    }
+                }
+            }
+        }
+        $exclusionPieces = $piecesExclues ? ' AND piece NOT IN (' . implode(',', $piecesExclues) . ')' : '';
         foreach (array_values($balanceAgee) as $index => $tier) {
             $parametre = ':compte_' . $index;
             $conditions[] = 'TRIM(CAST(compte AS CHAR)) LIKE ' . $parametre . ' ESCAPE \'!\'';
@@ -101,13 +113,7 @@ try {
                AND TRIM(CAST(compte AS CHAR)) <> \'\'
                AND date IS NOT NULL
                AND (COALESCE(debit, 0) <> 0 OR COALESCE(credit, 0) <> 0)
-               AND (
-                     (annee IS NOT NULL AND TRIM(CAST(annee AS CHAR)) <> \'\' AND CAST(annee AS UNSIGNED) = :annee)
-                     OR (
-                         (annee IS NULL OR TRIM(CAST(annee AS CHAR)) = \'\')
-                         AND YEAR(date) = :annee_date
-                     )
-               )
+               AND date <= :fin' . $exclusionPieces . '
                AND (' . implode(' OR ', $conditions) . ')
              ORDER BY date ASC, id ASC'
         );
@@ -202,7 +208,7 @@ try {
 }
 
 function formatMonetaire($valeur) {
-    return number_format((float) $valeur, 2, ',', ' ');
+    return number_format((float) $valeur, 0, ',', ' ');
 }
 
 function echapper($valeur) {

@@ -4,7 +4,7 @@ require_once __DIR__ . '/securite_http.php';
 require_once __DIR__ . '/url_crypto.php';
 
 if (!function_exists('montantDebitCreditAffichage')) {
-    function montantDebitCreditAffichage($valeur, int $decimales = 2): string
+    function montantDebitCreditAffichage($valeur, int $decimales = 0): string
     {
         if ($valeur === null || $valeur === '' || !is_numeric($valeur) || (float) $valeur == 0.0) {
             return '';

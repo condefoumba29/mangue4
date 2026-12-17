@@ -57,7 +57,7 @@ function echapper($valeur)
 
 function montantBilan($valeur)
 {
-    return number_format((float) $valeur, 2, ',', ' ');
+    return number_format((float) $valeur, 0, ',', ' ');
 }
 
 function montantDebitCreditAffichage($valeur)
@@ -65,7 +65,7 @@ function montantDebitCreditAffichage($valeur)
     if ($valeur === null || $valeur === '' || !is_numeric($valeur) || (float) $valeur == 0.0) {
         return '';
     }
-    return number_format((float) $valeur, 2, ',', ' ');
+    return number_format((float) $valeur, 0, ',', ' ');
 }
 
 try {

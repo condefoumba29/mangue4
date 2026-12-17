@@ -99,7 +99,7 @@ try {
                 ':telephone' => trim((string) ($_POST['telephone'] ?? '')),
                 ':email' => trim((string) ($_POST['email'] ?? '')),
                 ':identifiant_fiscal' => trim((string) ($_POST['identifiant_fiscal'] ?? '')),
-                ':devise' => trim((string) ($_POST['devise'] ?? 'FCFA')) ?: 'FCFA',
+                ':devise' => trim((string) ($_POST['devise'] ?? 'GNF')) ?: 'GNF',
                 ':taux_tva' => number_format($taux, 2, '.', ''),
                 ':compte_vente' => $comptes['compte_vente'],
                 ':compte_achat' => $comptes['compte_achat'],
@@ -817,7 +817,7 @@ try {
 }
 
 $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
-$devise = (string) ($parametres['devise'] ?? 'FCFA');
+$devise = (string) ($parametres['devise'] ?? 'GNF');
 $tauxTvaDefaut = (float) ($parametres['taux_tva'] ?? 18);
 
 function champsCachesFacturation(string $jeton): string
@@ -1383,7 +1383,7 @@ function champsCachesFacturation(string $jeton): string
                             <label>Téléphone<input type="text" name="telephone" value="<?php echo factEchapper($parametres['telephone'] ?? ''); ?>"></label>
                             <label>E-mail<input type="text" name="email" value="<?php echo factEchapper($parametres['email'] ?? ''); ?>"></label>
                             <label>N° contribuable / RCCM<input type="text" name="identifiant_fiscal" value="<?php echo factEchapper($parametres['identifiant_fiscal'] ?? ''); ?>"></label>
-                            <label>Devise<input type="text" name="devise" value="<?php echo factEchapper($parametres['devise'] ?? 'FCFA'); ?>"></label>
+                            <label>Devise<input type="text" name="devise" value="<?php echo factEchapper($parametres['devise'] ?? 'GNF'); ?>"></label>
                         </div>
                         <h3 style="font-size:14px; margin:4px 0 10px;">TVA et comptes de comptabilisation</h3>
                         <div class="fac-form">
@@ -1455,7 +1455,7 @@ function champsCachesFacturation(string $jeton): string
         return isNaN(n) ? 0 : n;
     }
     function format(n) {
-        return n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return n.toLocaleString('fr-FR', { maximumFractionDigits: 0 });
     }
 
     function recalculer() {

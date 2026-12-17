@@ -24,7 +24,7 @@ try {
     $erreur = 'Impossible de charger le document.';
 }
 
-$devise = (string) ($parametres['devise'] ?? 'FCFA');
+$devise = (string) ($parametres['devise'] ?? 'GNF');
 ?>
 <!DOCTYPE html>
 <html lang="fr">

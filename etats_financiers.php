@@ -521,7 +521,7 @@ $tft = null;
 $noteImmo = [];
 $periodeN = null;
 $periodeN1 = null;
-$identite = ['denomination' => '', 'sigle' => '', 'adresse' => '', 'identifiant_fiscal' => '', 'rccm' => '', 'activite' => '', 'devise' => 'FCFA'];
+$identite = ['denomination' => '', 'sigle' => '', 'adresse' => '', 'identifiant_fiscal' => '', 'rccm' => '', 'activite' => '', 'devise' => 'GNF'];
 $exerciceClos = false;
 
 try {
@@ -537,10 +537,12 @@ try {
         identifiant_fiscal VARCHAR(60) NOT NULL DEFAULT '',
         rccm VARCHAR(60) NOT NULL DEFAULT '',
         activite VARCHAR(150) NOT NULL DEFAULT '',
-        devise VARCHAR(10) NOT NULL DEFAULT 'FCFA',
+        devise VARCHAR(10) NOT NULL DEFAULT 'GNF',
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // Monnaie : franc guinéen (une ancienne identification en FCFA est convertie).
+    $pdo->exec("UPDATE entite_identification SET devise = 'GNF' WHERE devise IN ('FCFA', 'F CFA', 'XOF')");
 
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'identite') {
         $valeurs = [];
@@ -551,7 +553,7 @@ try {
         if ($valeurs['denomination'] === '') {
             $_SESSION['flash_etats'] = ['erreur', 'La dénomination de l’entité est obligatoire.'];
         } else {
-            $valeurs['devise'] = $valeurs['devise'] !== '' ? $valeurs['devise'] : 'FCFA';
+            $valeurs['devise'] = $valeurs['devise'] !== '' ? $valeurs['devise'] : 'GNF';
             $pdo->prepare('INSERT INTO entite_identification (id, denomination, sigle, adresse, identifiant_fiscal, rccm, activite, devise)
                 VALUES (1, :denomination, :sigle, :adresse, :identifiant_fiscal, :rccm, :activite, :devise)
                 ON DUPLICATE KEY UPDATE denomination = VALUES(denomination), sigle = VALUES(sigle), adresse = VALUES(adresse),
@@ -682,7 +684,7 @@ function efValeurPassif(array $etats, array $definition): int
     return $total;
 }
 
-$devise = $identite['devise'] !== '' ? $identite['devise'] : 'FCFA';
+$devise = $identite['devise'] !== '' ? $identite['devise'] : 'GNF';
 $nomEntite = $identite['denomination'] !== '' ? $identite['denomination'] : 'Entité non identifiée';
 $jeton = (string) ($_SESSION['csrf_auth'] ?? '');
 $ecartN = $etatsN ? $etatsN['total_actif'] - $etatsN['total_passif'] : 0;

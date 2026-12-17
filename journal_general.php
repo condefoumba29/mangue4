@@ -154,8 +154,8 @@ if (empty($goyave1)) {
       ?>
         <tr class="total-compte">
           <td colspan="7">Total <?php echo htmlspecialchars($moisAffiche, ENT_QUOTES, 'UTF-8'); ?></td>
-          <td><?php echo number_format($totalDebitMois, 2, ',', ' '); ?></td>
-          <td><?php echo number_format($totalCreditMois, 2, ',', ' '); ?></td>
+          <td><?php echo number_format($totalDebitMois, 0, ',', ' '); ?></td>
+          <td><?php echo number_format($totalCreditMois, 0, ',', ' '); ?></td>
         </tr>
       <?php
     }
@@ -192,14 +192,14 @@ if (empty($goyave1)) {
         <?php if ($moisCourant !== null) { ?>
         <tr class="total-compte">
           <td colspan="7">Total <?php echo htmlspecialchars($moisAffiche, ENT_QUOTES, 'UTF-8'); ?></td>
-          <td><?php echo number_format($totalDebitMois, 2, ',', ' '); ?></td>
-          <td><?php echo number_format($totalCreditMois, 2, ',', ' '); ?></td>
+          <td><?php echo number_format($totalDebitMois, 0, ',', ' '); ?></td>
+          <td><?php echo number_format($totalCreditMois, 0, ',', ' '); ?></td>
         </tr>
         <?php } ?>
         <tr class="total-compte">
           <td colspan="7">Total général</td>
-          <td><?php echo number_format($totalDebitGeneral, 2, ',', ' '); ?></td>
-          <td><?php echo number_format($totalCreditGeneral, 2, ',', ' '); ?></td>
+          <td><?php echo number_format($totalDebitGeneral, 0, ',', ' '); ?></td>
+          <td><?php echo number_format($totalCreditGeneral, 0, ',', ' '); ?></td>
         </tr>
         <?php
 }

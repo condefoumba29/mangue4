@@ -23,7 +23,7 @@ function rapproCompteValide(string $compte): bool
         && in_array(substr($compte, 0, 2), TRESO_COMPTES_BANCAIRES, true);
 }
 
-// Montant saisi en FCFA (entier, négatif accepté pour un découvert), sinon null.
+// Montant saisi en GNF (entier, négatif accepté pour un découvert), sinon null.
 function rapproMontantSaisi(string $texte): ?int
 {
     $texte = str_replace([' ', "\u{00A0}", "\u{202F}"], '', trim($texte));
@@ -216,7 +216,7 @@ try {
                 rapproRediriger($compte, '', $message);
             }
             if ($solde === null) {
-                rapproRediriger($compte, '', 'Saisissez le solde du relevé en FCFA (nombre entier, négatif en cas de découvert).');
+                rapproRediriger($compte, '', 'Saisissez le solde du relevé en GNF (nombre entier, négatif en cas de découvert).');
             }
             if (rapproEnCours($pdo, $compte)) {
                 rapproRediriger($compte, '', 'Un rapprochement est déjà en cours pour ce compte : terminez-le ou supprimez-le.');
@@ -268,7 +268,7 @@ try {
                 rapproRediriger($compte, '', $message);
             }
             if ($solde === null) {
-                rapproRediriger($compte, '', 'Saisissez le solde du relevé en FCFA (nombre entier, négatif en cas de découvert).');
+                rapproRediriger($compte, '', 'Saisissez le solde du relevé en GNF (nombre entier, négatif en cas de découvert).');
             }
             $pdo->beginTransaction();
             $pdo->prepare('UPDATE rapprochements_bancaires SET date_releve = :date, solde_releve = :solde WHERE id = :id')
@@ -585,7 +585,7 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
                             <label>Date du relevé
                                 <input type="date" name="date_releve" max="<?php echo tresoEchapper(date('Y-m-d')); ?>" value="<?php echo tresoEchapper(date('Y-m-d')); ?>" required>
                             </label>
-                            <label>Solde du relevé (FCFA, négatif si découvert)
+                            <label>Solde du relevé (GNF, négatif si découvert)
                                 <input type="text" name="solde_releve" inputmode="numeric" pattern="-?[0-9 ]+" placeholder="Ex. 1 250 000" required autocomplete="off">
                             </label>
                             <button type="submit" class="btn principal">Commencer le rapprochement</button>
@@ -603,7 +603,7 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
                             <label>Date du relevé
                                 <input type="date" name="date_releve" max="<?php echo tresoEchapper(date('Y-m-d')); ?>" value="<?php echo tresoEchapper((string) $enCours['date_releve']); ?>" required>
                             </label>
-                            <label>Solde du relevé (FCFA)
+                            <label>Solde du relevé (GNF)
                                 <input type="text" name="solde_releve" inputmode="numeric" pattern="-?[0-9 ]+" value="<?php echo (int) $enCours['solde_releve']; ?>" required autocomplete="off">
                             </label>
                             <button type="submit" class="btn contour">Modifier le relevé</button>

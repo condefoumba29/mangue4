@@ -169,8 +169,8 @@ if (empty($goyave1)) {
   ?>
                   <tr class="total-compte">
                     <th colspan="4">Totaux de la période</th>
-                    <th><?php echo number_format($totalDebit, 2, ',', ' '); ?></th>
-                    <th><?php echo number_format($totalCredit, 2, ',', ' '); ?></th>
+                    <th><?php echo number_format($totalDebit, 0, ',', ' '); ?></th>
+                    <th><?php echo number_format($totalCredit, 0, ',', ' '); ?></th>
                   </tr>
                 <?php
 }
