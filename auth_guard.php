@@ -35,7 +35,20 @@ if (!function_exists('anneeComptableParDefaut')) {
             if ($tablePeriodes > 0) {
                 $enCours = $pdo->query('SELECT exercice FROM exercices_periodes WHERE CURDATE() BETWEEN date_debut AND date_fin LIMIT 1')->fetchColumn();
                 if ($enCours !== false && $enCours !== null) {
-                    return $annee = (int) $enCours;
+                    $enCours = (int) $enCours;
+                    // Un exercice qui porte le numéro d'une année pas encore commencée (ex. « 2027 » ouvert en
+                    // décembre 2026) n'est proposé que s'il contient déjà des écritures datées de cette année ;
+                    // sinon on reste sur l'année en cours.
+                    $anneeDuJour = (int) date('Y');
+                    if ($enCours > $anneeDuJour) {
+                        $stmt = $pdo->prepare('SELECT COUNT(*) FROM comptes_syscohada8
+                            WHERE date IS NOT NULL AND YEAR(date) = :annee AND (COALESCE(debit, 0) <> 0 OR COALESCE(credit, 0) <> 0)');
+                        $stmt->execute([':annee' => $enCours]);
+                        if ((int) $stmt->fetchColumn() === 0) {
+                            return $annee = $anneeDuJour;
+                        }
+                    }
+                    return $annee = $enCours;
                 }
             }
             // 2. À défaut : la dernière année qui contient des écritures.
