@@ -3,6 +3,7 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/facturation_commun.php';
 require_once __DIR__ . '/numerotation_pieces.php';
 require_once __DIR__ . '/controle_dates.php';
+require_once __DIR__ . '/cloture_journaux_commun.php';
 if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
 exigerCsrfPost();
 
@@ -60,6 +61,10 @@ $documentOrigine = null;
 $tiersListe = [];
 $articles = [];
 $comptesSuggeres = [];
+$comptesGeneraux = [];
+$ecritureAbsente = false;
+$etatReglement = null;
+$journauxTresorerie = [];
 
 try {
     $pdo = factPdo();
@@ -144,7 +149,20 @@ try {
             $tiersId = (int) ($_POST['tiers_id'] ?? 0);
             $tiersCompte = '';
             $tiersIntitule = '';
-            if ($tiersId > 0) {
+            if (($_POST['contrepartie'] ?? 'tiers') === 'compte') {
+                // Contrepartie sur un compte général (vente au comptant en caisse, banque…) : pas de tiers.
+                $tiersId = 0;
+                $compteGeneral = preg_replace('/\D+/', '', (string) ($_POST['compte_general'] ?? ''));
+                if ($compteGeneral !== '') {
+                    $libelleGeneral = factLibelleCompteGeneral($pdo, $compteGeneral);
+                    if ($libelleGeneral === null) {
+                        redirigerFacturation($retourErreur, '', 'Le compte ' . $compteGeneral . ' n’existe pas dans le plan comptable ou n’est pas imputable.');
+                    }
+                    $tiersCompte = $compteGeneral;
+                    $tiersIntitule = mb_substr(trim((string) ($_POST['nom_contrepartie'] ?? '')), 0, 255)
+                        ?: ($domainePoste === 'vente' ? 'Client comptant' : 'Fournisseur divers');
+                }
+            } elseif ($tiersId > 0) {
                 $requete = $pdo->prepare('SELECT numero_tiers, intitule, compte_collectif FROM plan_tiers WHERE id = :id');
                 $requete->execute([':id' => $tiersId]);
                 $tiers = $requete->fetch();
@@ -201,13 +219,14 @@ try {
                 ':total_ht' => number_format($totaux['ht'], 2, '.', ''),
                 ':total_tva' => number_format($totaux['tva'], 2, '.', ''),
                 ':total_ttc' => number_format($totaux['ttc'], 2, '.', ''),
+                ':lier_stock' => !empty($_POST['lier_stock']) ? 1 : 0,
             ];
             if ($idPoste > 0) {
                 $pdo->prepare(
                     'UPDATE documents_commerciaux SET date_document = :date_document, date_echeance = :date_echeance,
                         tiers_id = :tiers_id, tiers_compte = :tiers_compte, tiers_intitule = :tiers_intitule,
                         reference = :reference, notes = :notes,
-                        total_ht = :total_ht, total_tva = :total_tva, total_ttc = :total_ttc
+                        total_ht = :total_ht, total_tva = :total_tva, total_ttc = :total_ttc, lier_stock = :lier_stock
                      WHERE id = :id'
                 )->execute($champs + [':id' => $idPoste]);
                 $pdo->prepare('DELETE FROM documents_commerciaux_lignes WHERE document_id = :id')->execute([':id' => $idPoste]);
@@ -215,10 +234,10 @@ try {
                 $pdo->prepare(
                     'INSERT INTO documents_commerciaux
                         (domaine, type_document, numero, date_document, date_echeance, tiers_id, tiers_compte, tiers_intitule,
-                         reference, notes, total_ht, total_tva, total_ttc, statut)
+                         reference, notes, total_ht, total_tva, total_ttc, lier_stock, statut)
                      VALUES
                         (:domaine, :type_document, :numero, :date_document, :date_echeance, :tiers_id, :tiers_compte, :tiers_intitule,
-                         :reference, :notes, :total_ht, :total_tva, :total_ttc, \'brouillon\')'
+                         :reference, :notes, :total_ht, :total_tva, :total_ttc, :lier_stock, \'brouillon\')'
                 )->execute($champs + [
                     ':domaine' => $domainePoste,
                     ':type_document' => $typePoste,
@@ -258,6 +277,7 @@ try {
         }
         $retour = ['vue' => 'document', 'doc' => $idPoste];
         $libelleDoc = factLibelleType($doc['domaine'], $doc['type_document']) . ' ' . $doc['numero'];
+        $messageValidation = '';
 
         if ($action === 'supprimer_document') {
             if ($doc['statut'] !== 'brouillon') {
@@ -277,41 +297,71 @@ try {
                 }
             }
             $pdo->commit();
-            redirigerFacturation(['vue' => 'liste', 'domaine' => $doc['domaine']], 'Le brouillon ' . $libelleDoc . ' a été supprimé.');
+            redirigerFacturation(['vue' => 'liste', 'domaine' => $doc['domaine'], 'annee' => (int) substr((string) $doc['date_document'], 0, 4)], 'Le brouillon ' . $libelleDoc . ' a été supprimé.');
         }
 
         if ($action === 'valider_document') {
             if ($doc['statut'] !== 'brouillon') {
                 redirigerFacturation($retour, '', 'Ce document est déjà validé.');
             }
-            if (empty($doc['tiers_id'])) {
-                redirigerFacturation($retour, '', 'Choisissez un tiers avant de valider.');
+            if (empty($doc['tiers_id']) && !factContrepartieCompte($doc)) {
+                redirigerFacturation($retour, '', 'Choisissez un tiers ou un autre compte avant de valider.');
             }
             if ($doc['lignes'] === []) {
                 redirigerFacturation($retour, '', 'Ajoutez au moins une ligne avant de valider.');
             }
 
-            // Mouvement de stock : à la livraison / réception, ou à la facture si elle n'est pas issue d'une livraison.
-            $mouvementStock = $doc['type_document'] === 'livraison'
-                || ($doc['type_document'] === 'facture' && !factIssuDuneLivraison($pdo, $doc));
-            $sens = $doc['domaine'] === 'vente' ? 'sortie' : 'entree';
+            // Mouvement de stock : seulement si la case « Mettre à jour la gestion des stocks » est cochée.
+            $sens = !empty($doc['lier_stock']) ? factSensStock($pdo, $doc) : '';
+
+            // Quantités par article (les lignes sans article ne touchent pas au stock).
+            $quantitesArticles = [];
+            if ($sens !== '') {
+                foreach ($doc['lignes'] as $ligne) {
+                    if (empty($ligne['article_id'])) {
+                        continue;
+                    }
+                    $quantite = (float) $ligne['quantite'];
+                    if (abs($quantite - round($quantite)) > 0.00001) {
+                        redirigerFacturation($retour, '', 'Ligne « ' . $ligne['designation'] . ' » : le stock se compte en unités entières. '
+                            . 'Corrigez la quantité, ou décochez « Mettre à jour la gestion des stocks ».');
+                    }
+                    $quantitesArticles[(int) $ligne['article_id']] = ($quantitesArticles[(int) $ligne['article_id']] ?? 0) + (int) round($quantite);
+                }
+            }
 
             $pdo->beginTransaction();
             $nbMouvements = 0;
-            if ($mouvementStock) {
+            if ($quantitesArticles !== []) {
+                $verrou = $pdo->prepare('SELECT nom, quantite FROM stock_articles WHERE id = :id FOR UPDATE');
                 $insertionMouvement = $pdo->prepare('INSERT INTO stock_mouvements (article_id, type, quantite, motif) VALUES (:article, :type, :quantite, :motif)');
                 $miseAJour = $pdo->prepare('UPDATE stock_articles SET quantite = quantite ' . ($sens === 'sortie' ? '-' : '+') . ' :quantite WHERE id = :article');
-                foreach ($doc['lignes'] as $ligne) {
-                    $quantite = (int) round((float) $ligne['quantite']);
-                    if (empty($ligne['article_id']) || $quantite <= 0) {
+                // Contrôle d'abord tous les articles (verrouillés) : le stock ne peut pas devenir négatif.
+                $manquants = [];
+                foreach ($quantitesArticles as $articleId => $quantite) {
+                    $verrou->execute([':id' => $articleId]);
+                    $article = $verrou->fetch();
+                    if (!$article) {
+                        $pdo->rollBack();
+                        redirigerFacturation($retour, '', 'Un article de ce document n’existe plus dans la gestion des stocks. '
+                            . 'Corrigez la ligne, ou décochez « Mettre à jour la gestion des stocks ».');
+                    }
+                    if ($sens === 'sortie' && (int) $article['quantite'] < $quantite) {
+                        $manquants[] = $article['nom'] . ' (disponible ' . (int) $article['quantite'] . ', demandé ' . $quantite . ')';
+                    }
+                }
+                if ($manquants !== []) {
+                    $pdo->rollBack();
+                    redirigerFacturation($retour, '', 'Stock insuffisant : ' . implode(' ; ', $manquants)
+                        . '. Enregistrez d’abord une entrée de stock, ou décochez « Mettre à jour la gestion des stocks ».');
+                }
+                foreach ($quantitesArticles as $articleId => $quantite) {
+                    if ($quantite <= 0) {
                         continue;
                     }
-                    $miseAJour->execute([':quantite' => $quantite, ':article' => (int) $ligne['article_id']]);
-                    if ($miseAJour->rowCount() === 0) {
-                        continue;
-                    }
+                    $miseAJour->execute([':quantite' => $quantite, ':article' => $articleId]);
                     $insertionMouvement->execute([
-                        ':article' => (int) $ligne['article_id'],
+                        ':article' => $articleId,
                         ':type' => $sens,
                         ':quantite' => $quantite,
                         ':motif' => mb_substr($libelleDoc . ' - ' . $doc['tiers_intitule'], 0, 200),
@@ -326,8 +376,17 @@ try {
             $message = $libelleDoc . ' : validation effectuée.';
             if ($nbMouvements > 0) {
                 $message .= ' Stock mis à jour (' . $nbMouvements . ' article' . ($nbMouvements > 1 ? 's' : '') . ', ' . ($sens === 'sortie' ? 'sortie' : 'entrée') . ').';
+            } elseif (empty($doc['lier_stock']) && factSensStock($pdo, $doc) !== '') {
+                $message .= ' Stock non modifié (document non lié à la gestion des stocks).';
             }
-            redirigerFacturation($retour, $message);
+            // Case « Comptabiliser en même temps » (factures et avoirs) : on enchaîne sur la comptabilisation.
+            if (!empty($_POST['comptabiliser']) && in_array($doc['type_document'], ['facture', 'avoir'], true)) {
+                $messageValidation = $message;
+                $doc = factChargerDocument($pdo, $idPoste);
+                $action = 'comptabiliser_document';
+            } else {
+                redirigerFacturation($retour, $message);
+            }
         }
 
         if ($action === 'transformer_document') {
@@ -347,11 +406,13 @@ try {
             $pdo->prepare(
                 'INSERT INTO documents_commerciaux
                     (domaine, type_document, numero, date_document, date_echeance, tiers_id, tiers_compte, tiers_intitule,
-                     reference, notes, total_ht, total_tva, total_ttc, statut, document_origine_id)
+                     reference, notes, total_ht, total_tva, total_ttc, lier_stock, statut, document_origine_id)
                  VALUES
                     (:domaine, :type_document, :numero, :date_document, NULL, :tiers_id, :tiers_compte, :tiers_intitule,
-                     :reference, :notes, :total_ht, :total_tva, :total_ttc, \'brouillon\', :origine)'
+                     :reference, :notes, :total_ht, :total_tva, :total_ttc, :lier_stock, \'brouillon\', :origine)'
             )->execute([
+                // Un avoir n'est un retour de marchandise que si on le décide : case décochée par défaut.
+                ':lier_stock' => $cible === 'avoir' ? 0 : (int) ($doc['lier_stock'] ?? 1),
                 ':domaine' => $doc['domaine'],
                 ':type_document' => $cible,
                 ':numero' => factNumeroSuivant($pdo, $doc['domaine'], $cible, $aujourdhui),
@@ -385,33 +446,50 @@ try {
 
         if ($action === 'comptabiliser_document') {
             if (!in_array($doc['type_document'], ['facture', 'avoir'], true)) {
-                redirigerFacturation($retour, '', 'Seules les factures et les avoirs se comptabilisent.');
+                redirigerFacturation($retour, $messageValidation, 'Seules les factures et les avoirs se comptabilisent.');
             }
-            if ($doc['statut'] !== 'valide' || !empty($doc['piece_comptable'])) {
-                redirigerFacturation($retour, '', 'Le document doit être validé et pas encore comptabilisé.');
+            // Comme dans Sage, l'écriture générée reste modifiable en comptabilité : si elle a été supprimée
+            // dans la Saisie du journal, la facture peut être comptabilisée de nouveau.
+            $aComptabiliser = ($doc['statut'] === 'valide' && empty($doc['piece_comptable']))
+                || ($doc['statut'] === 'comptabilise' && factEcritureAbsente($pdo, $doc));
+            if (!$aComptabiliser) {
+                redirigerFacturation($retour, $messageValidation, 'Le document doit être validé et pas encore comptabilisé.');
             }
             $annee = (int) substr((string) $doc['date_document'], 0, 4);
             $cloture = $pdo->prepare('SELECT 1 FROM exercices_comptables WHERE exercice = :annee');
             $cloture->execute([':annee' => $annee]);
             if ($cloture->fetchColumn()) {
-                redirigerFacturation($retour, '', 'L’exercice ' . $annee . ' est clôturé : impossible de comptabiliser à cette date.');
+                redirigerFacturation($retour, $messageValidation, 'L’exercice ' . $annee . ' est clôturé : impossible de comptabiliser à cette date.');
             }
             $erreurDate = controlerDateSaisie($pdo, (string) $doc['date_document']);
             if ($erreurDate !== null) {
-                redirigerFacturation($retour, '', 'Comptabilisation impossible. ' . $erreurDate);
+                redirigerFacturation($retour, $messageValidation, 'Comptabilisation impossible. ' . $erreurDate);
             }
 
-            $requete = $pdo->prepare('SELECT numero_tiers, intitule, abrege, compte_collectif FROM plan_tiers WHERE id = :id');
-            $requete->execute([':id' => (int) $doc['tiers_id']]);
-            $tiers = $requete->fetch();
-            if (!$tiers) {
-                redirigerFacturation($retour, '', 'Le tiers de ce document n’existe plus dans le plan tiers.');
+            $contrepartieCompte = factContrepartieCompte($doc);
+            if ($contrepartieCompte) {
+                // Compte général (caisse, banque…) à la place du compte tiers.
+                $compteTiers = trim((string) $doc['tiers_compte']);
+                $libelleGeneral = factLibelleCompteGeneral($pdo, $compteTiers);
+                if ($libelleGeneral === null) {
+                    redirigerFacturation($retour, $messageValidation, 'Le compte ' . $compteTiers . ' n’existe plus dans le plan comptable ou n’est pas imputable.');
+                }
+                $tiers = ['intitule' => trim((string) $doc['tiers_intitule']) ?: $libelleGeneral, 'abrege' => '', 'libelle_compte' => $libelleGeneral];
+                $compteCollectif = '';
+                $numeroTiers = '';
+            } else {
+                $requete = $pdo->prepare('SELECT numero_tiers, intitule, abrege, compte_collectif FROM plan_tiers WHERE id = :id');
+                $requete->execute([':id' => (int) $doc['tiers_id']]);
+                $tiers = $requete->fetch();
+                if (!$tiers) {
+                    redirigerFacturation($retour, $messageValidation, 'Le tiers de ce document n’existe plus dans le plan tiers.');
+                }
+                $compteCollectif = trim((string) $tiers['compte_collectif']);
+                $numeroTiers = trim((string) $tiers['numero_tiers']);
+                $compteTiers = $compteCollectif . $numeroTiers;
             }
-            $compteCollectif = trim((string) $tiers['compte_collectif']);
-            $numeroTiers = trim((string) $tiers['numero_tiers']);
-            $compteTiers = $compteCollectif . $numeroTiers;
             if (!preg_match('/^[0-9]{2,12}$/', $compteTiers)) {
-                redirigerFacturation($retour, '', 'Le compte du tiers (' . $compteTiers . ') doit être uniquement numérique pour être comptabilisé.');
+                redirigerFacturation($retour, $messageValidation, 'Le compte du tiers (' . $compteTiers . ') doit être uniquement numérique pour être comptabilisé.');
             }
 
             // Montants arrondis à l'unité (les écritures sont en nombres entiers).
@@ -441,12 +519,18 @@ try {
                 $totalTtc += $montantTva;
             }
             if ($totalTtc <= 0) {
-                redirigerFacturation($retour, '', 'Le montant du document est nul : rien à comptabiliser.');
+                redirigerFacturation($retour, $messageValidation, 'Le montant du document est nul : rien à comptabiliser.');
             }
             array_unshift($lignesEcriture, ['compte' => $compteTiers, 'montant' => $totalTtc, 'cote' => 'tiers']);
 
             // Facture de vente : tiers au débit. Facture d'achat : tiers au crédit. Un avoir inverse le sens.
             $tiersAuDebit = $vente !== ($doc['type_document'] === 'avoir');
+
+            // Journal Vente / Achats clôturé totalement pour le mois du document : plus aucun ajout.
+            $refusCloture = refusAjoutJournal($pdo, $vente ? 'Vente' : 'Achats', (string) $doc['date_document']);
+            if ($refusCloture !== '') {
+                redirigerFacturation($retour, $messageValidation, $refusCloture);
+            }
 
             assurerCompteurPieces($pdo);
 
@@ -468,7 +552,7 @@ try {
                 $estTiers = $ligne['cote'] === 'tiers';
                 $auDebit = $estTiers ? $tiersAuDebit : !$tiersAuDebit;
                 if ($estTiers) {
-                    $intitule = trim((string) $tiers['intitule']);
+                    $intitule = $contrepartieCompte ? $tiers['libelle_compte'] : trim((string) $tiers['intitule']);
                 } else {
                     $libelleCompte->execute([':code' => $ligne['compte']]);
                     $intitule = (string) ($libelleCompte->fetchColumn() ?: '');
@@ -485,15 +569,146 @@ try {
                     ':code_journal' => $vente ? 'Vte' : 'Ach',
                     ':annee' => $annee,
                     ':mois' => (int) substr((string) $doc['date_document'], 5, 2),
-                    ':compte_collectif_tiers' => $estTiers ? $compteCollectif : null,
-                    ':numero_tiers' => $estTiers ? $numeroTiers : null,
-                    ':tiers_java' => $estTiers ? $compteTiers . ($abrege !== '' ? $abrege : trim((string) $tiers['intitule'])) : '',
+                    ':compte_collectif_tiers' => $estTiers && !$contrepartieCompte ? $compteCollectif : null,
+                    ':numero_tiers' => $estTiers && !$contrepartieCompte ? $numeroTiers : null,
+                    ':tiers_java' => $estTiers && !$contrepartieCompte ? $compteTiers . ($abrege !== '' ? $abrege : trim((string) $tiers['intitule'])) : '',
                 ]);
             }
             $pdo->prepare("UPDATE documents_commerciaux SET statut = 'comptabilise', piece_comptable = :piece WHERE id = :id")
                 ->execute([':piece' => $piece, ':id' => $idPoste]);
             $pdo->commit();
-            redirigerFacturation($retour, $libelleDoc . ' : écriture passée dans le journal ' . ($vente ? 'Vente' : 'Achats') . ' (pièce ' . $piece . ').');
+            redirigerFacturation($retour, ($messageValidation !== '' ? $messageValidation . ' ' : '') . $libelleDoc . ' : écriture passée dans le journal ' . ($vente ? 'Vente' : 'Achats') . ' (pièce ' . $piece . ').');
+        }
+
+        if ($action === 'enregistrer_reglement') {
+            // Règlement d'une facture (ou remboursement d'un avoir), comme dans Sage : pièce en journal de trésorerie,
+            // compte de trésorerie contre compte du tiers, puis lettrage automatique quand le document est soldé.
+            $etat = factEtatReglement($pdo, $doc);
+            if ($doc['statut'] !== 'comptabilise' || $etat === null) {
+                redirigerFacturation($retour, '', 'Seule une facture ou un avoir comptabilisé sur un tiers peut recevoir un règlement.');
+            }
+            $dateReglement = (string) ($_POST['date_reglement'] ?? '');
+            if (!DateTimeImmutable::createFromFormat('!Y-m-d', $dateReglement)) {
+                redirigerFacturation($retour, '', 'La date du règlement est invalide.');
+            }
+            $erreurDate = controlerDateSaisie($pdo, $dateReglement);
+            if ($erreurDate !== null) {
+                redirigerFacturation($retour, '', 'Règlement impossible. ' . $erreurDate);
+            }
+            $anneeReglement = (int) substr($dateReglement, 0, 4);
+            $cloture = $pdo->prepare('SELECT 1 FROM exercices_comptables WHERE exercice = :annee');
+            $cloture->execute([':annee' => $anneeReglement]);
+            if ($cloture->fetchColumn()) {
+                redirigerFacturation($retour, '', 'L’exercice ' . $anneeReglement . ' est clôturé : impossible d’enregistrer un règlement à cette date.');
+            }
+            $compteTresorerie = preg_replace('/\D+/', '', (string) ($_POST['compte_tresorerie'] ?? ''));
+            $libelleTresorerie = str_starts_with($compteTresorerie, '5') ? factLibelleCompteGeneral($pdo, $compteTresorerie) : null;
+            if ($libelleTresorerie === null) {
+                redirigerFacturation($retour, '', 'Choisissez un compte de trésorerie imputable (classe 5, ex. 5211 banque, 5711 caisse).');
+            }
+            require_once __DIR__ . '/journaux.php';
+            $journauxDisponibles = journauxSaisie($pdo);
+            $journalReglement = trim((string) ($_POST['journal_reglement'] ?? ''));
+            if (!isset($journauxDisponibles[$journalReglement]) || in_array($journalReglement, ['Vente', 'Achats'], true)) {
+                redirigerFacturation($retour, '', 'Choisissez un journal de trésorerie (Banque, Caisse…).');
+            }
+            $montantReglement = (int) round(factNombre($_POST['montant_reglement'] ?? 0));
+            if ($montantReglement <= 0) {
+                redirigerFacturation($retour, '', 'Le montant du règlement doit être supérieur à zéro.');
+            }
+            if ($montantReglement > $etat['reste']) {
+                redirigerFacturation($retour, '', 'Le montant dépasse le reste à régler (' . factMontant($etat['reste']) . ').');
+            }
+            $refusCloture = refusAjoutJournal($pdo, $journalReglement, $dateReglement);
+            if ($refusCloture !== '') {
+                redirigerFacturation($retour, '', $refusCloture);
+            }
+
+            // Tiers au débit pour la facture de vente → au crédit pour son règlement (et l'inverse pour les achats et les avoirs).
+            $vente = $doc['domaine'] === 'vente';
+            $tiersAuDebitReglement = !($vente !== ($doc['type_document'] === 'avoir'));
+            $requete = $pdo->prepare('SELECT numero_tiers, intitule, abrege, compte_collectif FROM plan_tiers WHERE id = :id');
+            $requete->execute([':id' => (int) $doc['tiers_id']]);
+            $tiers = $requete->fetch() ?: ['numero_tiers' => '', 'intitule' => $doc['tiers_intitule'], 'abrege' => '', 'compte_collectif' => ''];
+            $libelleReglement = mb_substr(($doc['type_document'] === 'avoir' ? 'Remboursement ' : 'Règlement ') . $libelleDoc . ' - ' . $tiers['intitule'], 0, 255);
+            $utilisateur = mb_substr((string) ($_SESSION['utilisateur_nom'] ?? ''), 0, 150);
+
+            assurerCompteurPieces($pdo);
+            assurerLettrages($pdo); // DDL : hors transaction
+            $insertion = $pdo->prepare(
+                'INSERT INTO comptes_syscohada8
+                    (date, compte, intitule_compte, libelle_piece, piece, debit, credit, type_journal, code_journal, annee, mois,
+                     compte_collectif_tiers, numero_tiers, tiers_java)
+                 VALUES
+                    (:date, :compte, :intitule_compte, :libelle_piece, :piece, :debit, :credit, :type_journal, :code_journal, :annee, :mois,
+                     :compte_collectif_tiers, :numero_tiers, :tiers_java)'
+            );
+            $pdo->beginTransaction();
+            $piece = prochainNumeroPiece($pdo);
+            $abrege = trim((string) $tiers['abrege']);
+            foreach ([true, false] as $estTiers) {
+                $auDebit = $estTiers ? $tiersAuDebitReglement : !$tiersAuDebitReglement;
+                $insertion->execute([
+                    ':date' => $dateReglement,
+                    ':compte' => $estTiers ? $etat['compte_tiers'] : (int) $compteTresorerie,
+                    ':intitule_compte' => $estTiers ? trim((string) $tiers['intitule']) : $libelleTresorerie,
+                    ':libelle_piece' => $libelleReglement,
+                    ':piece' => $piece,
+                    ':debit' => $auDebit ? $montantReglement : 0,
+                    ':credit' => $auDebit ? 0 : $montantReglement,
+                    ':type_journal' => $journalReglement,
+                    ':code_journal' => $journauxDisponibles[$journalReglement],
+                    ':annee' => $anneeReglement,
+                    ':mois' => (int) substr($dateReglement, 5, 2),
+                    ':compte_collectif_tiers' => $estTiers ? trim((string) $tiers['compte_collectif']) : null,
+                    ':numero_tiers' => $estTiers ? trim((string) $tiers['numero_tiers']) : null,
+                    ':tiers_java' => $estTiers ? $etat['compte_tiers'] . ($abrege !== '' ? $abrege : trim((string) $tiers['intitule'])) : '',
+                ]);
+            }
+            $pdo->prepare('INSERT INTO documents_reglements (document_id, date_reglement, montant, compte_tresorerie, journal, piece, cree_par)
+                VALUES (:document, :date, :montant, :compte, :journal, :piece, :par)')
+                ->execute([':document' => $idPoste, ':date' => $dateReglement, ':montant' => $montantReglement,
+                    ':compte' => $compteTresorerie, ':journal' => $journalReglement, ':piece' => $piece, ':par' => $utilisateur]);
+            $lettre = factLettrerSiSolde($pdo, $doc, $utilisateur);
+            $pdo->commit();
+
+            $reste = $etat['reste'] - $montantReglement;
+            redirigerFacturation($retour, 'Règlement de ' . factMontant($montantReglement) . ' enregistré en journal ' . $journalReglement
+                . ' (pièce ' . $piece . ').' . ($reste === 0
+                    ? ' Document soldé' . ($lettre !== null ? ' et lettré (code ' . $lettre . ').' : '.')
+                    : ' Reste à régler : ' . factMontant($reste) . '.'));
+        }
+
+        if ($action === 'supprimer_reglement') {
+            $idReglement = (int) ($_POST['reglement_id'] ?? 0);
+            $requete = $pdo->prepare('SELECT * FROM documents_reglements WHERE id = :id AND document_id = :document');
+            $requete->execute([':id' => $idReglement, ':document' => $idPoste]);
+            $reglement = $requete->fetch();
+            if (!$reglement) {
+                redirigerFacturation($retour, '', 'Règlement introuvable.');
+            }
+            assurerLettrages($pdo); // DDL : hors transaction
+            $pdo->beginTransaction();
+            // Le lettrage de ce règlement est retiré (toutes les lignes du même code), comme un délettrage.
+            $codes = $pdo->prepare('SELECT DISTINCT l.compte, l.lettre FROM lettrages l JOIN comptes_syscohada8 e ON e.id = l.ligne_id
+                WHERE e.piece = :piece AND TRIM(e.type_journal) = :journal');
+            $codes->execute([':piece' => (int) $reglement['piece'], ':journal' => $reglement['journal']]);
+            $delettrage = $pdo->prepare('DELETE FROM lettrages WHERE compte = :compte AND lettre = :lettre');
+            foreach ($codes->fetchAll() as $code) {
+                $delettrage->execute([':compte' => (int) $code['compte'], ':lettre' => $code['lettre']]);
+            }
+            // Journal clôturé pour ce mois : l'écriture du règlement ne peut plus être supprimée.
+            $refus = refusModificationPiece($pdo, (int) $reglement['piece'], (string) $reglement['journal']);
+            if ($refus !== '') {
+                $pdo->rollBack();
+                redirigerFacturation($retour, '', $refus);
+            }
+            $pdo->prepare('DELETE FROM comptes_syscohada8 WHERE piece = :piece AND TRIM(type_journal) = :journal')
+                ->execute([':piece' => (int) $reglement['piece'], ':journal' => $reglement['journal']]);
+            $pdo->prepare('DELETE FROM documents_reglements WHERE id = :id')->execute([':id' => $idReglement]);
+            $pdo->commit();
+            redirigerFacturation($retour, 'Règlement du ' . factDate($reglement['date_reglement']) . ' supprimé avec son écriture (pièce '
+                . (int) $reglement['piece'] . ').' . ($codes->rowCount() > 0 ? ' Le lettrage correspondant a été retiré.' : ''));
         }
 
         redirigerFacturation($retour, '', 'Action inconnue.');
@@ -542,6 +757,7 @@ try {
             'notes' => '',
             'statut' => 'brouillon',
             'piece_comptable' => null,
+            'lier_stock' => $typeNouveau === 'avoir' ? 0 : 1,
             'lignes' => [],
         ];
     }
@@ -555,6 +771,16 @@ try {
         );
         $requete->execute([':prefixe' => $prefixeComptes . '%']);
         $comptesSuggeres = $requete->fetchAll();
+        // Comptes généraux imputables, pour une contrepartie hors tiers (caisse, banque…).
+        $comptesGeneraux = $pdo->query("SELECT TRIM(code) AS code, MAX(libelle) AS libelle FROM comptes_syscohada8
+            WHERE TRIM(code) REGEXP '^[0-9]{2,12}$' AND compte_mouvement = 1 AND libelle IS NOT NULL
+            GROUP BY TRIM(code) ORDER BY TRIM(code)")->fetchAll();
+        $ecritureAbsente = factEcritureAbsente($pdo, $document);
+        $etatReglement = ($document['statut'] ?? '') === 'comptabilise' && !$ecritureAbsente ? factEtatReglement($pdo, $document) : null;
+        if ($etatReglement !== null) {
+            require_once __DIR__ . '/journaux.php';
+            $journauxTresorerie = array_diff_key(journauxSaisie($pdo), ['Vente' => 1, 'Achats' => 1, 'Opérations diverses' => 1, 'À nouveau' => 1]);
+        }
     }
 
     if ($vue === 'liste') {
@@ -587,7 +813,7 @@ try {
         $pdo->rollBack();
     }
     error_log('Facturation : ' . $exception->getMessage());
-    $erreur = 'Une erreur est survenue avec la base de données (mangue4). Réessayez ou vérifiez les tables.';
+    $erreur = messageClotureJournal($exception) ?? 'Une erreur est survenue avec la base de données (mangue4). Réessayez ou vérifiez les tables.';
 }
 
 $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
@@ -611,10 +837,10 @@ function champsCachesFacturation(string $jeton): string
         .fac-zone { display: flex; min-height: calc(100vh - 38px); }
         .fac-sidebar { width: 60px; min-width: 60px; }
         .fac-contenu { flex: 1; min-width: 0; padding: 20px; }
-        .fac-onglets { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #2f5d8a; }
+        .fac-onglets { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #d9690b; }
         .fac-onglets a { padding: 9px 16px; background: #eee; color: #444; text-decoration: none; font-size: 13px; border: 1px solid #d8d8d8; border-bottom: none; border-radius: 4px 4px 0 0; }
-        .fac-onglets a.actif { background: #2f5d8a; color: #fff; border-color: #2f5d8a; }
-        .fac-barre { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px; background: #eef3f8; border: 1px solid #d3dfeb; border-top: none; margin-bottom: 16px; }
+        .fac-onglets a.actif { background: #d9690b; color: #fff; border-color: #d9690b; }
+        .fac-barre { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px; background: #fff6ec; border: 1px solid #f2d2a8; border-top: none; margin-bottom: 16px; }
         .fac-barre label, .fac-form label { display: grid; gap: 5px; font-size: 13px; color: #333; }
         .fac-barre input, .fac-barre select, .fac-form input, .fac-form select, .fac-form textarea, .fac-lignes input, .fac-lignes select {
             min-height: 32px; border: 1px solid #c7c7c7; border-radius: 4px; padding: 5px 8px; font-size: 13px; box-sizing: border-box; font-family: inherit;
@@ -622,10 +848,20 @@ function champsCachesFacturation(string $jeton): string
         .fac-carte { background: #fff; border: 1px solid #d8d8d8; padding: 16px; box-shadow: 0 3px 10px rgba(0,0,0,0.06); margin-bottom: 16px; }
         .fac-carte h2 { margin: 0 0 12px; font-size: 17px; color: #333; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
         .fac-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
-        .btn { min-height: 32px; padding: 6px 13px; border: none; border-radius: 4px; background: #2f5d8a; color: #fff; cursor: pointer; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+        .fac-contrepartie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 10px; font-size: 13px; color: #333; }
+        .fac-contrepartie > span { font-weight: 700; }
+        .fac-aide-compte { color: #666; font-size: 12px; min-height: 1.2em; }
+        .fac-reglements { margin-top: 18px; padding-top: 14px; border-top: 1px solid #eee; }
+        .fac-reglements h3 { margin: 0 0 8px; font-size: 15px; display: flex; gap: 10px; align-items: center; }
+        .fac-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: -4px 0 14px; padding: 8px 10px; background: #fff8ef; border: 1px solid #f5dcbc; border-radius: 6px; }
+        .fac-stock small { color: #555; font-size: 12px; }
+        label.case-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #333; cursor: pointer; white-space: nowrap; }
+        label.case-inline input { width: auto; margin: 0; }
+        .btn { min-height: 32px; padding: 6px 13px; border: none; border-radius: 4px; background: #f28c1b; color: #fff; cursor: pointer; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
         .btn.secondaire { background: #777; }
-        .btn.succes { background: #2c7a3f; }
-        .btn.danger { background: #8b2d2d; }
+        .btn.succes { background: #f28c1b; }
+        .btn.danger { background: #d9690b; }
+        .btn:hover { filter: brightness(.93); }
         .btn.petit { min-height: 26px; padding: 3px 9px; font-size: 12px; }
         .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
         .actions form { display: inline; }
@@ -635,18 +871,20 @@ function champsCachesFacturation(string $jeton): string
         .fac-message.info { background: #eaf3fb; border-color: #c5dced; color: #3c5267; }
         table.fac-table, table.fac-lignes { width: 100%; border-collapse: collapse; }
         .fac-table th, .fac-table td, .fac-lignes th, .fac-lignes td { border: 1px solid #d9d9d9; padding: 6px 8px; font-size: 12px; text-align: left; }
-        .fac-table th, .fac-lignes th { background: #dde8f3; text-align: center; }
+        .fac-table th, .fac-lignes th { background: #fde6cc; text-align: center; }
         .fac-table td.nombre, .fac-lignes td.nombre { text-align: right; white-space: nowrap; }
         .fac-table tr.total td { background: #f0f0f0; font-weight: bold; }
+        .fac-table tr.ligne-cliquable { cursor: pointer; }
+        .fac-table tr.ligne-cliquable:hover td { background: #fff1e0; }
         .fac-lignes input { width: 100%; }
         .statut { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 11px; white-space: nowrap; }
         .statut.brouillon { background: #eee; color: #555; }
-        .statut.valide { background: #eaf3fb; color: #2f5d8a; }
+        .statut.valide { background: #fff1e0; color: #b35600; }
         .statut.transforme { background: #fff3d6; color: #8a5a00; }
         .statut.comptabilise { background: #edf9ef; color: #1a6b30; }
         .totaux { margin-left: auto; min-width: 280px; max-width: 360px; }
         .totaux td { padding: 5px 8px; font-size: 13px; }
-        .totaux tr.ttc td { font-weight: bold; font-size: 14px; border-top: 2px solid #2f5d8a; }
+        .totaux tr.ttc td { font-weight: bold; font-size: 14px; border-top: 2px solid #d9690b; }
         .infos { display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 13px; color: #444; margin-bottom: 12px; }
         .nouveaux { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
         @media (max-width: 900px) {
@@ -728,7 +966,7 @@ function champsCachesFacturation(string $jeton): string
                     </div>
                     <table class="fac-table">
                         <thead>
-                            <tr><th>N°</th><th>Date</th><th>Type</th><th>Tiers</th><th>Référence</th><th>Total HT</th><th>TVA</th><th>Total TTC</th><th>Statut</th><th>Origine</th></tr>
+                            <tr><th>N°</th><th>Date</th><th>Type</th><th>Tiers</th><th>Référence</th><th>Total HT</th><th>TVA</th><th>Total TTC</th><th>Statut</th><th>Origine</th><th></th></tr>
                         </thead>
                         <tbody>
                             <?php
@@ -740,9 +978,10 @@ function champsCachesFacturation(string $jeton): string
                                     $totalHt += $signe * (float) $ligne['total_ht'];
                                     $totalTtc += $signe * (float) $ligne['total_ttc'];
                                 }
+                                $urlLigne = urlFacturation(['vue' => 'document', 'doc' => (int) $ligne['id']]);
                                 ?>
-                                <tr>
-                                    <td><a href="<?php echo factEchapper(urlFacturation(['vue' => 'document', 'doc' => (int) $ligne['id']])); ?>"><?php echo factEchapper($ligne['numero']); ?></a></td>
+                                <tr class="ligne-cliquable" data-href="<?php echo factEchapper($urlLigne); ?>" title="Ouvrir le document">
+                                    <td><a href="<?php echo factEchapper($urlLigne); ?>"><?php echo factEchapper($ligne['numero']); ?></a></td>
                                     <td><?php echo factEchapper(factDate($ligne['date_document'])); ?></td>
                                     <td><?php echo factEchapper(factLibelleType($ligne['domaine'], $ligne['type_document'])); ?></td>
                                     <td><?php echo factEchapper(trim($ligne['tiers_compte'] . ' ' . $ligne['tiers_intitule'])); ?></td>
@@ -752,17 +991,27 @@ function champsCachesFacturation(string $jeton): string
                                     <td class="nombre"><?php echo factMontant($ligne['total_ttc']); ?></td>
                                     <td><span class="statut <?php echo factEchapper($ligne['statut']); ?>"><?php echo factEchapper(FACT_STATUTS[$ligne['statut']] ?? $ligne['statut']); ?></span></td>
                                     <td><?php echo factEchapper((string) $ligne['numero_origine']); ?></td>
+                                    <td>
+                                        <?php if ($ligne['statut'] === 'brouillon'): ?>
+                                            <form method="post" action="facturation.php" style="margin:0" onsubmit="return confirm('Supprimer le brouillon <?php echo factEchapper($ligne['numero']); ?> ?');">
+                                                <?php echo champsCachesFacturation($jetonCsrf); ?>
+                                                <input type="hidden" name="action" value="supprimer_document">
+                                                <input type="hidden" name="doc_id" value="<?php echo (int) $ligne['id']; ?>">
+                                                <button class="btn danger petit" type="submit" title="Supprimer ce brouillon">Supprimer</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                             <?php if ($documents === []): ?>
-                                <tr><td colspan="10" style="color:#777;">Aucun document pour ces critères.</td></tr>
+                                <tr><td colspan="11" style="color:#777;">Aucun document pour ces critères.</td></tr>
                             <?php else: ?>
                                 <tr class="total">
                                     <td colspan="5">Chiffre facturé (factures − avoirs)</td>
                                     <td class="nombre"><?php echo factMontant($totalHt); ?></td>
                                     <td></td>
                                     <td class="nombre"><?php echo factMontant($totalTtc); ?></td>
-                                    <td colspan="2"><?php echo factEchapper($devise); ?></td>
+                                    <td colspan="3"><?php echo factEchapper($devise); ?></td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
@@ -794,6 +1043,11 @@ function champsCachesFacturation(string $jeton): string
                                     <?php echo champsCachesFacturation($jetonCsrf); ?>
                                     <input type="hidden" name="action" value="valider_document">
                                     <input type="hidden" name="doc_id" value="<?php echo (int) $document['id']; ?>">
+                                    <?php if (in_array($document['type_document'], ['facture', 'avoir'], true)): ?>
+                                        <label class="case-inline" title="Passe aussi l’écriture dans le journal <?php echo $estVente ? 'Vente' : 'Achats'; ?> dès la validation.">
+                                            <input type="checkbox" name="comptabiliser" value="1" checked> Comptabiliser en même temps
+                                        </label>
+                                    <?php endif; ?>
                                     <button class="btn succes" type="submit">Valider</button>
                                 </form>
                             <?php endif; ?>
@@ -808,7 +1062,7 @@ function champsCachesFacturation(string $jeton): string
                                     </form>
                                 <?php endforeach; ?>
                             <?php endif; ?>
-                            <?php if (in_array($document['type_document'], ['facture', 'avoir'], true) && $document['statut'] === 'valide'): ?>
+                            <?php if (in_array($document['type_document'], ['facture', 'avoir'], true) && ($document['statut'] === 'valide' || $ecritureAbsente)): ?>
                                 <form method="post" action="facturation.php" onsubmit="return confirm('Passer l’écriture de ce document dans le journal <?php echo $estVente ? 'Vente' : 'Achats'; ?> ?');">
                                     <?php echo champsCachesFacturation($jetonCsrf); ?>
                                     <input type="hidden" name="action" value="comptabiliser_document">
@@ -833,10 +1087,12 @@ function champsCachesFacturation(string $jeton): string
                                 <span>A donné : <a href="<?php echo factEchapper(urlFacturation(['vue' => 'document', 'doc' => (int) $issu['id']])); ?>"><?php echo factEchapper(factLibelleType($issu['domaine'], $issu['type_document']) . ' ' . $issu['numero']); ?></a></span>
                             <?php endforeach; ?>
                             <?php if (!empty($document['piece_comptable'])): ?>
-                                <span>Pièce comptable : <strong><?php echo (int) $document['piece_comptable']; ?></strong> (journal <?php echo $estVente ? 'Vente' : 'Achats'; ?>)</span>
+                                <span>Pièce comptable : <strong><?php echo (int) $document['piece_comptable']; ?></strong> (journal <?php echo $estVente ? 'Vente' : 'Achats'; ?>)<?php if ($ecritureAbsente): ?> — <strong style="color:#a8261c">écriture supprimée en comptabilité</strong> : vous pouvez comptabiliser de nouveau<?php endif; ?></span>
                             <?php endif; ?>
                             <?php if (!empty($document['stock_mouvemente'])): ?>
                                 <span>Stock mis à jour</span>
+                            <?php elseif (!$modifiable && factSensStock($pdo, $document) !== ''): ?>
+                                <span>Stock : <?php echo !empty($document['lier_stock']) ? 'aucun article suivi' : 'non lié (stock non modifié)'; ?></span>
                             <?php endif; ?>
                         </div>
                         <?php $urlImpression = 'facturation_imprimer.php?' . http_build_query(['doc' => (int) $document['id']]); ?>
@@ -863,8 +1119,24 @@ function champsCachesFacturation(string $jeton): string
                             <input type="hidden" name="domaine" value="<?php echo factEchapper($document['domaine']); ?>">
                             <input type="hidden" name="type_document" value="<?php echo factEchapper($document['type_document']); ?>">
 
+                            <?php $modeCompte = factContrepartieCompte($document); ?>
+                            <div class="fac-contrepartie" role="radiogroup" aria-label="Contrepartie">
+                                <span><?php echo $estVente ? 'Client' : 'Fournisseur'; ?> :</span>
+                                <label class="case-inline"><input type="radio" name="contrepartie" value="tiers" <?php echo $modeCompte ? '' : 'checked'; ?>> Tiers (plan tiers)</label>
+                                <label class="case-inline"><input type="radio" name="contrepartie" value="compte" <?php echo $modeCompte ? 'checked' : ''; ?>> Autre compte (caisse, banque, compte général…)</label>
+                            </div>
                             <div class="fac-form">
-                                <label>
+                                <label class="mode-compte">
+                                    Compte
+                                    <input type="text" name="compte_general" id="compte_general" list="liste-comptes-generaux" inputmode="numeric" maxlength="12"
+                                        value="<?php echo $modeCompte ? factEchapper($document['tiers_compte']) : ''; ?>" placeholder="Ex. 5711 (caisse), 5211 (banque)">
+                                    <small id="libelle-compte-general" class="fac-aide-compte"></small>
+                                </label>
+                                <label class="mode-compte">
+                                    Nom imprimé sur le document (facultatif)
+                                    <input type="text" name="nom_contrepartie" maxlength="255" value="<?php echo $modeCompte ? factEchapper($document['tiers_intitule']) : ''; ?>" placeholder="<?php echo $estVente ? 'Ex. Client comptant' : 'Ex. Fournisseur divers'; ?>">
+                                </label>
+                                <label class="mode-tiers">
                                     <?php echo $estVente ? 'Client' : 'Fournisseur'; ?>
                                     <select name="tiers_id">
                                         <option value="0">— Choisir dans le plan tiers —</option>
@@ -888,6 +1160,30 @@ function champsCachesFacturation(string $jeton): string
                                 <label>Date<input type="date" name="date_document" required value="<?php echo factEchapper($document['date_document']); ?>"<?php if (isset($bornesFacture) && is_array($bornesFacture)): ?> min="<?php echo factEchapper($bornesFacture[0]); ?>" max="<?php echo factEchapper($bornesFacture[1]); ?>" title="Du <?php echo factEchapper(dateFrControle($bornesFacture[0])); ?> à aujourd’hui"<?php endif; ?>></label>
                                 <label>Échéance<input type="date" name="date_echeance" value="<?php echo factEchapper((string) $document['date_echeance']); ?>"></label>
                                 <label>Référence<input type="text" name="reference" maxlength="100" value="<?php echo factEchapper($document['reference']); ?>" placeholder="Réf. client, n° de commande..."></label>
+                            </div>
+                            <?php
+                            $typeDoc = $document['type_document'];
+                            $stockDejaFait = $typeDoc === 'facture' && (int) $document['id'] > 0 && factIssuDuneLivraison($pdo, $document);
+                            if ($stockDejaFait) {
+                                $aideStock = 'Facture issue d’un bon de livraison : le stock a déjà été mis à jour par la livraison.';
+                            } elseif (in_array($typeDoc, ['devis', 'commande'], true)) {
+                                $aideStock = 'Aucun mouvement maintenant ; le choix sera repris par la livraison ou la facture créée à partir de ce document.';
+                            } elseif ($typeDoc === 'avoir') {
+                                $aideStock = 'À la validation, les articles ' . ($estVente ? 'reviennent en stock (retour client).' : 'sortent du stock (retour au fournisseur).');
+                            } else {
+                                $aideStock = 'À la validation, les articles ' . ($estVente ? 'sortent du stock (refusé si le stock est insuffisant).' : 'entrent en stock.');
+                            }
+                            ?>
+                            <div class="fac-stock">
+                                <?php if ($stockDejaFait): ?>
+                                    <input type="hidden" name="lier_stock" value="<?php echo !empty($document['lier_stock']) ? 1 : 0; ?>">
+                                <?php else: ?>
+                                    <label class="case-inline">
+                                        <input type="checkbox" name="lier_stock" value="1" <?php echo !empty($document['lier_stock']) ? 'checked' : ''; ?>>
+                                        Mettre à jour la gestion des stocks
+                                    </label>
+                                <?php endif; ?>
+                                <small><?php echo factEchapper($aideStock); ?> Seules les lignes avec un article du stock sont concernées.</small>
                             </div>
 
                             <table class="fac-lignes" id="table-lignes">
@@ -933,6 +1229,11 @@ function champsCachesFacturation(string $jeton): string
                                     <?php endforeach; ?>
                                 </tbody>
                             </table>
+                            <datalist id="liste-comptes-generaux">
+                                <?php foreach ($comptesGeneraux as $compte): ?>
+                                    <option value="<?php echo factEchapper($compte['code']); ?>" data-libelle="<?php echo factEchapper($compte['libelle']); ?>"><?php echo factEchapper($compte['code'] . ' - ' . $compte['libelle']); ?></option>
+                                <?php endforeach; ?>
+                            </datalist>
                             <datalist id="liste-comptes">
                                 <?php foreach ($comptesSuggeres as $compte): ?>
                                     <option value="<?php echo factEchapper($compte['code']); ?>"><?php echo factEchapper($compte['code'] . ' - ' . $compte['libelle']); ?></option>
@@ -994,6 +1295,76 @@ function champsCachesFacturation(string $jeton): string
                                 <tr class="ttc"><td>Total TTC (<?php echo factEchapper($devise); ?>)</td><td class="nombre"><?php echo factMontant($totauxDoc['ttc']); ?></td></tr>
                             </table>
                         </div>
+                        <?php if ($etatReglement !== null): ?>
+                            <?php
+                            $estAvoir = $document['type_document'] === 'avoir';
+                            $comptesTresorerie = array_values(array_filter($comptesGeneraux, static fn($c) => str_starts_with((string) $c['code'], '5')));
+                            $compteDefaut = '';
+                            foreach ($comptesTresorerie as $c) { if (str_starts_with((string) $c['code'], '52')) { $compteDefaut = $c['code']; break; } }
+                            if ($compteDefaut === '' && $comptesTresorerie) { $compteDefaut = $comptesTresorerie[0]['code']; }
+                            ?>
+                            <div class="fac-reglements">
+                                <h3><?php echo $estAvoir ? 'Remboursements' : 'Règlements'; ?>
+                                    <span class="statut <?php echo $etatReglement['reste'] === 0 ? 'comptabilise' : 'valide'; ?>"><?php echo $etatReglement['reste'] === 0 ? ($estAvoir ? 'Remboursé' : 'Réglé') : ($etatReglement['regle'] > 0 ? 'Partiellement réglé' : 'Non réglé'); ?></span>
+                                </h3>
+                                <div class="infos">
+                                    <span>Montant : <strong><?php echo factMontant($etatReglement['montant']); ?></strong></span>
+                                    <span>Déjà <?php echo $estAvoir ? 'remboursé' : 'réglé'; ?> : <strong><?php echo factMontant($etatReglement['regle']); ?></strong></span>
+                                    <span>Reste : <strong><?php echo factMontant($etatReglement['reste']); ?></strong></span>
+                                    <span>Compte du tiers : <?php echo (int) $etatReglement['compte_tiers']; ?></span>
+                                </div>
+                                <?php if ($etatReglement['reglements'] !== []): ?>
+                                    <table class="fac-table" style="margin-bottom:12px;">
+                                        <thead><tr><th>Date</th><th>Journal</th><th>Compte</th><th>Pièce</th><th>Montant</th><th></th></tr></thead>
+                                        <tbody>
+                                            <?php foreach ($etatReglement['reglements'] as $reglement): ?>
+                                                <tr>
+                                                    <td><?php echo factEchapper(factDate($reglement['date_reglement'])); ?></td>
+                                                    <td><?php echo factEchapper($reglement['journal']); ?></td>
+                                                    <td><?php echo factEchapper($reglement['compte_tresorerie']); ?></td>
+                                                    <td><?php echo (int) $reglement['piece']; ?><?php if (!$reglement['ecriture_presente']): ?> <em style="color:#a8261c">(écriture supprimée)</em><?php endif; ?></td>
+                                                    <td class="nombre"><?php echo factMontant($reglement['montant_ecriture']); ?></td>
+                                                    <td>
+                                                        <form method="post" action="facturation.php" style="margin:0" onsubmit="return confirm('Supprimer ce règlement et son écriture (pièce <?php echo (int) $reglement['piece']; ?>) ?');">
+                                                            <?php echo champsCachesFacturation($jetonCsrf); ?>
+                                                            <input type="hidden" name="action" value="supprimer_reglement">
+                                                            <input type="hidden" name="doc_id" value="<?php echo (int) $document['id']; ?>">
+                                                            <input type="hidden" name="reglement_id" value="<?php echo (int) $reglement['id']; ?>">
+                                                            <button class="btn danger petit" type="submit">Supprimer</button>
+                                                        </form>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                <?php endif; ?>
+                                <?php if ($etatReglement['reste'] > 0): ?>
+                                    <form method="post" action="facturation.php" class="fac-form" style="align-items:end;" onsubmit="return confirm('Enregistrer ce <?php echo $estAvoir ? 'remboursement' : 'règlement'; ?> ? Une écriture sera passée dans le journal choisi.');">
+                                        <?php echo champsCachesFacturation($jetonCsrf); ?>
+                                        <input type="hidden" name="action" value="enregistrer_reglement">
+                                        <input type="hidden" name="doc_id" value="<?php echo (int) $document['id']; ?>">
+                                        <label>Date<input type="date" name="date_reglement" required value="<?php echo factEchapper(date('Y-m-d')); ?>"></label>
+                                        <label>Compte de trésorerie
+                                            <select name="compte_tresorerie" id="compte_tresorerie" required>
+                                                <?php foreach ($comptesTresorerie as $c): ?>
+                                                    <option value="<?php echo factEchapper($c['code']); ?>" <?php echo $c['code'] === $compteDefaut ? 'selected' : ''; ?>><?php echo factEchapper($c['code'] . ' - ' . $c['libelle']); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </label>
+                                        <label>Journal
+                                            <select name="journal_reglement" id="journal_reglement" required>
+                                                <?php foreach ($journauxTresorerie as $nomJournal => $codeJournal): ?>
+                                                    <option value="<?php echo factEchapper($nomJournal); ?>" <?php echo $nomJournal === 'Banque' ? 'selected' : ''; ?>><?php echo factEchapper($nomJournal); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </label>
+                                        <label>Montant<input type="text" name="montant_reglement" inputmode="decimal" required value="<?php echo (int) $etatReglement['reste']; ?>"></label>
+                                        <div><button class="btn" type="submit">Enregistrer le <?php echo $estAvoir ? 'remboursement' : 'règlement'; ?></button></div>
+                                    </form>
+                                    <p class="fac-aide-compte" style="margin:6px 0 0;">L’écriture passe en journal de trésorerie : <?php echo $estVente !== $estAvoir ? 'débit trésorerie / crédit tiers' : 'débit tiers / crédit trésorerie'; ?>. Quand le document est soldé, il est lettré automatiquement avec ses règlements.</p>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </section>
             <?php endif; ?>
@@ -1151,6 +1522,50 @@ function champsCachesFacturation(string $jeton): string
 
     corps.querySelectorAll('.ligne-document').forEach(brancher);
     recalculer();
+})();
+</script>
+<script>
+// Contrepartie : tiers du plan tiers, ou autre compte (caisse, banque…).
+(function () {
+    var radios = document.querySelectorAll('input[name="contrepartie"]');
+    if (!radios.length) return;
+    var libelles = {};
+    document.querySelectorAll('#liste-comptes-generaux option').forEach(function (o) { libelles[o.value] = o.dataset.libelle; });
+    var champ = document.getElementById('compte_general');
+    var aide = document.getElementById('libelle-compte-general');
+    function majLibelle() {
+        var v = champ.value.replace(/\D+/g, '');
+        aide.textContent = v === '' ? '' : (libelles[v] || 'Compte inconnu ou non imputable');
+    }
+    function basculer() {
+        var compte = document.querySelector('input[name="contrepartie"]:checked').value === 'compte';
+        document.querySelectorAll('.mode-compte').forEach(function (e) { e.style.display = compte ? '' : 'none'; });
+        document.querySelectorAll('.mode-tiers').forEach(function (e) { e.style.display = compte ? 'none' : ''; });
+    }
+    radios.forEach(function (r) { r.addEventListener('change', basculer); });
+    champ.addEventListener('input', majLibelle);
+    basculer();
+    majLibelle();
+})();
+</script>
+<script>
+// Liste des documents : un clic n'importe où sur la ligne ouvre le document (Ctrl/Cmd + clic : nouvel onglet).
+document.querySelectorAll('tr.ligne-cliquable').forEach(function (tr) {
+    tr.addEventListener('click', function (e) {
+        if (e.target.closest('a, button, input, select, label')) return;
+        if (window.getSelection && String(window.getSelection()).length > 0) return;
+        if (e.ctrlKey || e.metaKey) { window.open(tr.dataset.href, '_blank'); } else { window.location.href = tr.dataset.href; }
+    });
+});
+</script>
+<script>
+(function () {
+    var compte = document.getElementById('compte_tresorerie'), journal = document.getElementById('journal_reglement');
+    if (!compte || !journal) return;
+    compte.addEventListener('change', function () {
+        var cible = compte.value.indexOf('57') === 0 ? 'Caisse' : (compte.value.indexOf('52') === 0 ? 'Banque' : '');
+        if (cible && journal.querySelector('option[value="' + cible + '"]')) journal.value = cible;
+    });
 })();
 </script>
 </body>

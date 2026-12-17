@@ -94,7 +94,6 @@ $devise = (string) ($parametres['devise'] ?? 'FCFA');
             <strong><?php echo factEchapper($tiers['intitule'] ?? $document['tiers_intitule']); ?></strong><br>
             <?php if (!empty($tiers['adresse'])): ?><?php echo factEchapper($tiers['adresse']); ?><br><?php endif; ?>
             <?php if (!empty($tiers['telephone'])): ?>Tél. : <?php echo factEchapper($tiers['telephone']); ?><br><?php endif; ?>
-            <?php if ($document['tiers_compte'] !== ''): ?>Compte : <?php echo factEchapper($document['tiers_compte']); ?><?php endif; ?>
         </div>
 
         <table class="lignes">

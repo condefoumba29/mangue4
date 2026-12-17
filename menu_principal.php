@@ -12,6 +12,7 @@
                 <li><a href="facturation.php">Facturation</a></li>
                 <li><a href="gestion_tva.php">Gestion de la TVA</a></li>
                 <li><a href="tri_journal.php">Journaux</a></li>
+                <li><a href="lettrage.php">Lettrage</a></li>
                 <li><a href="java4.php">Créer un journal</a></li>
                 <li><a href="gestion_budgetaire.php">Gestion budgétaire</a></li>
                 <li><a href="gestion_analityque.php">Analytique</a></li>
@@ -33,6 +34,7 @@
                 <li><a href="balance_agee.php">Balance âgée</a></li>
                 <li><a href="gestion_tresorerie.php">Gestion de la trésorerie</a></li>
                 <li><a href="rapprochement_bancaire.php">Rapprochement bancaire</a></li>
+                <li><a href="cloture_journaux.php">Clôture des journaux</a></li>
             </ul>
         </li>
         <li>

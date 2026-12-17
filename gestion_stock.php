@@ -203,15 +203,19 @@ try {
                 $pdo->rollBack();
                 stockRediriger('', 'Article introuvable.');
             }
-            // Un article utilisé dans un devis, une facture ou un bon ne peut pas être supprimé.
+            // Un article utilisé dans un document validé (devis, facture, bon) ne peut pas être supprimé.
+            // S'il n'est que dans des brouillons, ces lignes gardent leur désignation mais perdent le lien avec le stock.
             if ($documentsExistent) {
-                $utilise = $pdo->prepare('SELECT COUNT(*) FROM documents_commerciaux_lignes WHERE article_id = :id');
+                $utilise = $pdo->prepare("SELECT COUNT(*) FROM documents_commerciaux_lignes l
+                    JOIN documents_commerciaux d ON d.id = l.document_id
+                    WHERE l.article_id = :id AND d.statut <> 'brouillon'");
                 $utilise->execute([':id' => $articleId]);
                 $nombreLignes = (int) $utilise->fetchColumn();
                 if ($nombreLignes > 0) {
                     $pdo->rollBack();
-                    stockRediriger('', 'Suppression refusée : « ' . $nom . ' » figure dans ' . $nombreLignes . ' ligne(s) de devis, factures ou bons (Facturation).');
+                    stockRediriger('', 'Suppression refusée : « ' . $nom . ' » figure dans ' . $nombreLignes . ' ligne(s) de devis, factures ou bons validés (Facturation).');
                 }
+                $pdo->prepare('UPDATE documents_commerciaux_lignes SET article_id = NULL WHERE article_id = :id')->execute([':id' => $articleId]);
             }
             $mouvements = $pdo->prepare('DELETE FROM stock_mouvements WHERE article_id = :id');
             $mouvements->execute([':id' => $articleId]);
@@ -227,7 +231,12 @@ try {
             (SELECT COUNT(*) FROM stock_mouvements m WHERE m.article_id = a.id) AS nb_mouvements,
             (SELECT COALESCE(SUM(CASE WHEN m.type = 'entree' THEN m.quantite ELSE -m.quantite END), 0)
                FROM stock_mouvements m WHERE m.article_id = a.id) AS somme_mouvements, "
-        . ($documentsExistent ? '(SELECT COUNT(*) FROM documents_commerciaux_lignes l WHERE l.article_id = a.id)' : '0') . ' AS nb_documents
+        . ($documentsExistent
+            ? "(SELECT COUNT(*) FROM documents_commerciaux_lignes l JOIN documents_commerciaux d ON d.id = l.document_id
+                 WHERE l.article_id = a.id AND d.statut <> 'brouillon') AS nb_documents,
+               (SELECT COUNT(*) FROM documents_commerciaux_lignes l JOIN documents_commerciaux d ON d.id = l.document_id
+                 WHERE l.article_id = a.id AND d.statut = 'brouillon') AS nb_brouillons"
+            : '0 AS nb_documents, 0 AS nb_brouillons') . '
         FROM stock_articles a ORDER BY a.nom ASC, a.id ASC';
     $articles = $pdo->query($sqlArticles)->fetchAll();
     foreach ($articles as $article) {
@@ -414,7 +423,10 @@ foreach ($articles as $article) {
                                     $alerte = $stock <= (int) $article['seuil_min'];
                                     $nbDocuments = (int) $article['nb_documents'];
                                     $nbMouvements = (int) $article['nb_mouvements'];
-                                    $confirmation = 'Supprimer « ' . $article['nom'] . ' »' . ($nbMouvements > 0 ? ' et ses ' . $nbMouvements . ' mouvement(s) de stock' : '') . ' ? Cette action est définitive.';
+                                    $nbBrouillons = (int) $article['nb_brouillons'];
+                                    $confirmation = 'Supprimer « ' . $article['nom'] . ' »' . ($nbMouvements > 0 ? ' et ses ' . $nbMouvements . ' mouvement(s) de stock' : '') . ' ?'
+                                        . ($nbBrouillons > 0 ? ' Il figure dans ' . $nbBrouillons . ' ligne(s) de brouillons : elles garderont leur désignation, sans lien avec le stock.' : '')
+                                        . ' Cette action est définitive.';
                                     ?>
                                     <tr>
                                         <td><?php echo stockEchapper($article['nom']); ?></td>
@@ -430,7 +442,7 @@ foreach ($articles as $article) {
                                                 <input type="hidden" name="csrf_token" value="<?php echo stockEchapper($jetonCsrf); ?>">
                                                 <input type="hidden" name="action" value="supprimer_article">
                                                 <input type="hidden" name="article_id" value="<?php echo (int) $article['id']; ?>">
-                                                <button type="submit" class="btn danger"<?php echo $nbDocuments > 0 ? ' disabled title="Utilisé dans ' . $nbDocuments . ' ligne(s) de documents de la Facturation : suppression impossible."' : ''; ?>>Supprimer</button>
+                                                <button type="submit" class="btn danger"<?php echo $nbDocuments > 0 ? ' disabled title="Utilisé dans ' . $nbDocuments . ' ligne(s) de documents validés de la Facturation : suppression impossible."' : ''; ?>>Supprimer</button>
                                             </form>
                                         </td>
                                     </tr>
@@ -438,7 +450,7 @@ foreach ($articles as $article) {
                             </tbody>
                         </table>
                     </div>
-                    <p class="legende">Un article utilisé dans un devis, une facture ou un bon ne peut pas être supprimé. Supprimer un article efface aussi son historique de mouvements.</p>
+                    <p class="legende">Un article utilisé dans un devis, une facture ou un bon validé ne peut pas être supprimé (dans un brouillon, oui). Supprimer un article efface aussi son historique de mouvements.</p>
                 <?php endif; ?>
             </section>
         </main>

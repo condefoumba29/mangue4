@@ -3,6 +3,7 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/numerotation_pieces.php';
 require_once __DIR__ . '/controle_dates.php';
 require_once __DIR__ . '/journaux.php';
+require_once __DIR__ . '/cloture_journaux_commun.php';
 if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
 exigerCsrfPost();
 
@@ -61,15 +62,10 @@ function sjPieceProtegee(PDO $pdo, int $piece): string
             return 'Cette pièce a été générée par une déclaration de TVA : annulez-la depuis la page Gestion de la TVA.';
         }
     }
-    if (sjTableExiste($pdo, 'documents_commerciaux')) {
-        $requete = $pdo->prepare('SELECT numero FROM documents_commerciaux WHERE piece_comptable = :p');
-        $requete->execute([':p' => $piece]);
-        $numero = $requete->fetchColumn();
-        if ($numero) {
-            return 'Cette pièce a été générée par la facturation (document ' . $numero . ') : corrigez-la par un avoir.';
-        }
-    }
-    return '';
+    // Écritures générées par la facturation : comme dans Sage, le document reste verrouillé mais son écriture
+    // reste modifiable en comptabilité tant que le journal n'est pas clôturé (contrôle ci-dessous).
+    // Journal clôturé (partiel ou total) pour le mois de la pièce : ni modification ni suppression.
+    return refusModificationPiece($pdo, $piece);
 }
 
 $source = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? $_POST : $_GET;
@@ -105,6 +101,7 @@ $prochainNumero = 0;
 $exerciceCloture = false;
 $avertissementPeriode = '';
 $periodeSaisie = '';
+$statutClotureMois = '';
 
 try {
     $pdo = new PDO(
@@ -123,6 +120,8 @@ try {
         $journalSelection = '';
         $parametresVue['journal'] = '';
     }
+
+    $statutClotureMois = $journalSelection !== '' ? statutClotureJournal($pdo, $journalSelection, $dateDebut) : '';
 
     $verifierCloture = $pdo->prepare('SELECT 1 FROM exercices_comptables WHERE exercice = :annee');
     $verifierCloture->execute([':annee' => $anneeSelection]);
@@ -181,6 +180,11 @@ try {
                 if ($raison !== '') {
                     sjRediriger($parametresVue, '', $raison);
                 }
+            }
+            // Journal clôturé totalement pour ce mois : plus aucun ajout.
+            $refusCloture = refusAjoutJournal($pdo, $journalSelection, $dateDebut);
+            if ($refusCloture !== '') {
+                sjRediriger($parametresVue, '', $refusCloture);
             }
 
             $libellePlan = $pdo->prepare('SELECT MAX(libelle) AS libelle, MAX(compte_mouvement) AS mouvement, COUNT(*) AS nb FROM comptes_syscohada8 WHERE TRIM(code) = :code');
@@ -406,7 +410,7 @@ try {
         $pdo->rollBack();
     }
     error_log('Saisie journal : ' . $exception->getMessage());
-    $erreur = 'Une erreur est survenue avec la base de données (mangue4). Réessayez ou vérifiez les tables.';
+    $erreur = messageClotureJournal($exception) ?? 'Une erreur est survenue avec la base de données (mangue4). Réessayez ou vérifiez les tables.';
 }
 
 $totalMoisDebit = 0;
@@ -588,6 +592,10 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
         <div class="message info">Choisissez un journal et un mois pour commencer la saisie.</div>
       <?php elseif ($exerciceCloture): ?>
         <div class="message info">L’exercice <?php echo (int) $anneeSelection; ?> est clôturé : la saisie est fermée. Les écritures restent consultables ci-dessous.</div>
+      <?php elseif ($statutClotureMois === 'totale'): ?>
+        <div class="message info">Le journal « <?php echo sjEchapper($journalSelection); ?> » est clôturé définitivement pour <?php echo sjEchapper(cjLibelleMois($dateDebut)); ?> (clôture totale) : aucun ajout, aucune modification, aucune suppression.</div>
+      <?php elseif ($statutClotureMois === 'partielle'): ?>
+        <div class="message info">Le journal « <?php echo sjEchapper($journalSelection); ?> » est en clôture partielle pour <?php echo sjEchapper(cjLibelleMois($dateDebut)); ?> : vous pouvez ajouter des pièces, mais les pièces existantes ne peuvent plus être modifiées ni supprimées.</div>
       <?php elseif ($avertissementPeriode !== ''): ?>
         <div class="message info"><?php echo sjEchapper($avertissementPeriode); ?></div>
       <?php elseif ($periodeSaisie !== ''): ?>

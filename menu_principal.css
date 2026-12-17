@@ -239,11 +239,13 @@
         min-width: 0;
     }
 
-    /* Les tableaux larges défilent horizontalement au lieu de déborder. */
+    /* Les tableaux larges défilent horizontalement au lieu de déborder ; les autres sont centrés. */
     body table {
         display: block;
-        width: auto !important;
+        width: fit-content !important;
         max-width: 100%;
+        margin-left: auto !important;
+        margin-right: auto !important;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
     }
@@ -311,5 +313,41 @@
     select,
     textarea {
         max-width: 100%;
+    }
+}
+
+/* ================= Tableaux centrés, sur toutes les tailles d'écran =================
+   Anciennes pages (balance, grand livre, livre des tiers, journaux…) : le bloc du tableau avait
+   une largeur fixe (1300 px) et une marge à gauche seulement ; il touchait le bord droit ou débordait. */
+body .java3 > .tableau2,
+body .java3 > .document1 {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+body .tableau2,
+body .tableau8 {
+    box-sizing: border-box;
+    width: auto !important;
+    max-width: 100%;
+    margin: 20px !important;
+}
+
+body .document1 {
+    height: auto !important;
+}
+
+/* Filtre « Année à afficher » des journaux : centré au-dessus du tableau. */
+body .document1 > .journal-year-filter {
+    display: flex;
+    width: fit-content;
+    max-width: calc(100% - 40px);
+    margin: 20px auto 0;
+}
+
+@media (max-width: 900px) {
+    body .tableau2,
+    body .tableau8 {
+        margin: 12px 8px !important;
     }
 }

@@ -49,6 +49,7 @@ $totalHorsBilanDebiteur = 0.0;
 $totalHorsBilanCrediteur = 0.0;
 $resultatExercice = 0.0;
 $erreur = '';
+$avisPeriode = '';
 
 function echapper($valeur)
 {
@@ -80,91 +81,92 @@ try {
         ]
     );
 
-    $dateOuvertureBilan = sprintf('%04d-01-01', $anneeSelection);
-    $tableExercicesExiste = (int) $pdo->query(
+    // Période de l'exercice : celle définie dans « Créer un exercice », sinon l'année civile.
+    $debutExercice = sprintf('%04d-01-01', $anneeSelection);
+    $finExercice = sprintf('%04d-12-31', $anneeSelection);
+    $tableExiste = static fn(string $table) => (int) $pdo->query(
         "SELECT COUNT(*) FROM information_schema.tables
-         WHERE table_schema = DATABASE() AND table_name = 'exercices_comptables'"
-    )->fetchColumn();
-    if ($tableExercicesExiste > 0) {
-        $requeteOuverture = $pdo->prepare(
-            "SELECT date_ouverture FROM exercices_comptables
-             WHERE exercice < :exercice
-               AND date_ouverture >= :debut_annee
-               AND date_ouverture < :debut_annee_suivante
-             ORDER BY exercice DESC LIMIT 1"
-        );
-        $requeteOuverture->execute([
-            ':exercice' => $anneeSelection,
-            ':debut_annee' => sprintf('%04d-01-01', $anneeSelection),
-            ':debut_annee_suivante' => sprintf('%04d-01-01', $anneeSelection + 1),
-        ]);
-        $dateTrouvee = $requeteOuverture->fetchColumn();
-        if ($dateTrouvee) {
-            $dateOuvertureBilan = (string) $dateTrouvee;
+         WHERE table_schema = DATABASE() AND table_name = " . $pdo->quote($table)
+    )->fetchColumn() > 0;
+    if ($tableExiste('exercices_periodes')) {
+        $requetePeriode = $pdo->prepare('SELECT date_debut, date_fin FROM exercices_periodes WHERE exercice = :exercice');
+        $requetePeriode->execute([':exercice' => $anneeSelection]);
+        $periode = $requetePeriode->fetch();
+        if ($periode && $periode['date_debut'] && $periode['date_fin']) {
+            $debutExercice = (string) $periode['date_debut'];
+            $finExercice = (string) $periode['date_fin'];
+        } else {
+            // Année non définie : si elle chevauche un exercice défini, on affiche cet exercice.
+            $requeteChevauche = $pdo->prepare('SELECT exercice, date_debut, date_fin FROM exercices_periodes
+                WHERE date_debut <= :fin AND date_fin >= :debut ORDER BY date_debut LIMIT 1');
+            $requeteChevauche->execute([':debut' => $debutExercice, ':fin' => $finExercice]);
+            $chevauche = $requeteChevauche->fetch();
+            if ($chevauche) {
+                $avisPeriode = 'L’année ' . $anneeSelection . ' fait partie de l’exercice ' . (int) $chevauche['exercice']
+                    . ' (du ' . date('d/m/Y', strtotime((string) $chevauche['date_debut'])) . ' au '
+                    . date('d/m/Y', strtotime((string) $chevauche['date_fin'])) . ') : c’est cet exercice qui est affiché.';
+                $anneeSelection = (int) $chevauche['exercice'];
+                $debutExercice = (string) $chevauche['date_debut'];
+                $finExercice = (string) $chevauche['date_fin'];
+            }
         }
     }
 
-    $requete = $pdo->prepare("SELECT mouvements.compte,
-            COALESCE(
-                NULLIF(MAX(p.libelle), ''),
-                NULLIF(MAX(p.intitule_compte), ''),
-                CONCAT('Compte ', mouvements.compte)
-            ) AS intitule,
-            COALESCE(MAX(p.classe), CAST(LEFT(mouvements.compte, 1) AS UNSIGNED)) AS classe,
-            COALESCE(MAX(p.categorie_compte), '') AS categorie,
-            SUM(mouvements.debit) AS debit_cumule,
-            SUM(mouvements.credit) AS credit_cumule,
-            SUM(mouvements.debit) AS debit_exercice,
-            SUM(mouvements.credit) AS credit_exercice
-        FROM (
-            SELECT LEFT(TRIM(CAST(e.compte AS CHAR)), 3) AS compte,
-                   COALESCE(e.debit, 0) AS debit,
-                   COALESCE(e.credit, 0) AS credit
-            FROM comptes_syscohada8 AS e
-            WHERE e.date IS NOT NULL
-              AND e.date >= :date_ouverture
-              AND CAST(e.annee AS UNSIGNED) = :annee_filter
-              AND e.compte IS NOT NULL
-              AND TRIM(e.compte) <> ''
-              AND e.compte <> 0
-        ) AS mouvements
-        LEFT JOIN (
-            SELECT TRIM(CAST(code AS CHAR)) AS code,
-                MAX(libelle) AS libelle,
-                MAX(libelle) AS intitule_compte,
-                MAX(classe) AS classe,
-                MAX(categorie_compte) AS categorie_compte
-            FROM comptes_syscohada
-            WHERE code IS NOT NULL AND TRIM(CAST(code AS CHAR)) <> ''
-            GROUP BY TRIM(CAST(code AS CHAR))
-        ) AS p ON p.code = mouvements.compte
-        GROUP BY mouvements.compte
-        HAVING SUM(mouvements.debit) <> 0 OR SUM(mouvements.credit) <> 0
-        ORDER BY mouvements.compte ASC");
+    // Pièces d'à-nouveau et de clôture générées par « Fin d'exercice » : exclues, car elles ne font que reprendre
+    // des soldes déjà comptés. Le bilan est ainsi cumulé depuis l'origine et reste juste, clôture faite ou non.
+    $piecesExclues = [];
+    if ($tableExiste('exercices_comptables')) {
+        foreach ($pdo->query('SELECT piece_cloture, piece_ouverture FROM exercices_comptables') as $ligneExercice) {
+            foreach (['piece_cloture', 'piece_ouverture'] as $colonne) {
+                if (!empty($ligneExercice[$colonne])) {
+                    $piecesExclues[] = (int) $ligneExercice[$colonne];
+                }
+            }
+        }
+    }
+    $exclusion = $piecesExclues ? ' AND e.piece NOT IN (' . implode(',', $piecesExclues) . ')' : '';
 
-    $parametres = [
-        ':annee_filter' => $anneeSelection,
-        ':date_ouverture' => $dateOuvertureBilan,
-    ];
+    // Intitulés du plan comptable (compte exact, sinon ses 3 premiers chiffres).
+    $plan = [];
+    if ($tableExiste('comptes_syscohada')) {
+        foreach ($pdo->query("SELECT TRIM(CAST(code AS CHAR)) AS code, MAX(libelle) AS libelle
+                FROM comptes_syscohada WHERE code IS NOT NULL GROUP BY TRIM(CAST(code AS CHAR))") as $lignePlan) {
+            $plan[(string) $lignePlan['code']] = (string) $lignePlan['libelle'];
+        }
+    }
 
-    $requete->execute($parametres);
+    // Soldes par compte (sans regroupement : aucune compensation entre comptes), cumulés jusqu'à la fin de l'exercice.
+    $requete = $pdo->prepare("SELECT CAST(e.compte AS CHAR) AS compte,
+            MAX(TRIM(COALESCE(e.intitule_compte, ''))) AS intitule,
+            SUM(CASE WHEN e.date >= :debut1 THEN COALESCE(e.debit, 0) ELSE 0 END) AS debit_exercice,
+            SUM(CASE WHEN e.date >= :debut2 THEN COALESCE(e.credit, 0) ELSE 0 END) AS credit_exercice,
+            SUM(COALESCE(e.debit, 0)) AS debit_cumule,
+            SUM(COALESCE(e.credit, 0)) AS credit_cumule
+        FROM comptes_syscohada8 AS e
+        WHERE e.date IS NOT NULL AND e.date <= :fin AND e.compte > 0 $exclusion
+        GROUP BY e.compte
+        ORDER BY CAST(e.compte AS CHAR) ASC");
+    $requete->execute([':debut1' => $debutExercice, ':debut2' => $debutExercice, ':fin' => $finExercice]);
 
+    $resultatsAnterieurs = 0.0;
     foreach ($requete->fetchAll() as $ligne) {
-        $compte = (string) $ligne['compte'];
+        $compte = trim((string) $ligne['compte']);
+        $classe = (int) substr($compte, 0, 1);
         $intitule = (string) $ligne['intitule'];
-        $classe = (int) $ligne['classe'];
-        $categorie = strtoupper((string) $ligne['categorie']);
-        $debitCumule = (float) $ligne['debit_cumule'];
-        $creditCumule = (float) $ligne['credit_cumule'];
-        $soldeDebiteur = max($debitCumule - $creditCumule, 0);
-        $soldeCrediteur = max($creditCumule - $debitCumule, 0);
-
-        if (str_starts_with(trim($compte), '13')) {
-            continue;
+        if ($intitule === '') {
+            $intitule = $plan[$compte] ?? ($plan[substr($compte, 0, 3)] ?? ('Compte ' . $compte));
         }
 
         if (in_array($classe, [6, 7, 8], true)) {
+            // Résultat de l'exercice ; les exercices antérieurs vont en report à nouveau.
             $resultatExercice += (float) $ligne['credit_exercice'] - (float) $ligne['debit_exercice'];
+            $resultatsAnterieurs += ((float) $ligne['credit_cumule'] - (float) $ligne['debit_cumule'])
+                - ((float) $ligne['credit_exercice'] - (float) $ligne['debit_exercice']);
+            continue;
+        }
+
+        $solde = round((float) $ligne['debit_cumule'] - (float) $ligne['credit_cumule'], 2);
+        if (abs($solde) < 0.005) {
             continue;
         }
 
@@ -172,75 +174,54 @@ try {
             $horsBilan[] = [
                 'compte' => $compte,
                 'intitule' => $intitule,
-                'debit' => $soldeDebiteur,
-                'credit' => $soldeCrediteur,
+                'debit' => max($solde, 0),
+                'credit' => max(-$solde, 0),
             ];
-            $totalHorsBilanDebiteur += $soldeDebiteur;
-            $totalHorsBilanCrediteur += $soldeCrediteur;
+            $totalHorsBilanDebiteur += max($solde, 0);
+            $totalHorsBilanCrediteur += max(-$solde, 0);
             continue;
         }
-
         if (!in_array($classe, [1, 2, 3, 4, 5], true)) {
+            $nonClasses[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => $solde];
             continue;
         }
 
-        $cote = '';
-        $solde = 0.0;
-
-        if (str_starts_with(trim($compte), '41') && !str_starts_with(trim($compte), '419')) {
-            // Clients : toujours à l'actif (solde débiteur moins créditeur), sauf 419 avances reçues.
-            $cote = 'actif';
-            $solde = $soldeDebiteur - $soldeCrediteur;
-        } elseif ($categorie === 'MIXTE' || ($categorie === '' && in_array($classe, [4, 5], true))) {
-            if ($soldeDebiteur > 0) {
-                $cote = 'actif';
-                $solde = $soldeDebiteur;
-            } elseif ($soldeCrediteur > 0) {
-                $cote = 'passif';
-                $solde = $soldeCrediteur;
-            } else {
-                continue;
-            }
-        } elseif ($categorie === 'ACTIF' || ($categorie === '' && in_array($classe, [2, 3], true))) {
-            $cote = 'actif';
-            $solde = $soldeDebiteur - $soldeCrediteur;
-        } elseif ($categorie === 'PASSIF' || ($categorie === '' && $classe === 1)) {
-            $cote = 'passif';
-            $solde = $soldeCrediteur - $soldeDebiteur;
-        } else {
-            $nonClasses[] = [
-                'compte' => $compte,
-                'intitule' => $intitule,
-                'solde' => $soldeDebiteur - $soldeCrediteur,
-            ];
-            continue;
-        }
-
-        if (abs($solde) < 0.00001) {
-            continue;
-        }
-
-        $element = ['compte' => $compte, 'intitule' => $intitule, 'solde' => $solde];
-        if ($cote === 'actif') {
-            $actifs[] = $element;
+        if ($classe === 1) {
+            // Capitaux propres et dettes financières : toujours au passif (109 et 129 viennent en moins).
+            $passifs[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => -$solde];
+            $totalPassif += -$solde;
+        } elseif ($classe === 2 || $classe === 3
+            || str_starts_with($compte, '49') || str_starts_with($compte, '59')) {
+            // Immobilisations, stocks, et leurs amortissements ou dépréciations (28, 29, 39, 49, 59) qui viennent
+            // en déduction de l'actif.
+            $actifs[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => $solde];
             $totalActif += $solde;
-        } elseif ($cote === 'passif') {
-            $passifs[] = $element;
-            $totalPassif += $solde;
+        } elseif ($solde > 0) {
+            // Tiers et trésorerie : côté selon le sens du solde de chaque compte (client créditeur au passif, etc.).
+            $actifs[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => $solde];
+            $totalActif += $solde;
+        } else {
+            $passifs[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => -$solde];
+            $totalPassif += -$solde;
         }
     }
 
-    if (abs($resultatExercice) > 0.00001) {
-        $intituleResultat = $resultatExercice > 0
-            ? 'Résultat — bénéfice de l’exercice'
-            : 'Résultat — perte de l’exercice';
-        $soldeResultat = (float) $resultatExercice;
+    if (abs($resultatsAnterieurs) > 0.005) {
+        $passifs[] = [
+            'compte' => 'Report',
+            'intitule' => 'Résultats des exercices antérieurs (à ajouter au compte 121 pour le report à nouveau)',
+            'solde' => $resultatsAnterieurs,
+        ];
+        $totalPassif += $resultatsAnterieurs;
+    }
+
+    if (abs($resultatExercice) > 0.005) {
         $passifs[] = [
             'compte' => 'Résultat',
-            'intitule' => $intituleResultat,
-            'solde' => $soldeResultat,
+            'intitule' => $resultatExercice > 0 ? 'Résultat — bénéfice de l’exercice' : 'Résultat — perte de l’exercice',
+            'solde' => (float) $resultatExercice,
         ];
-        $totalPassif += $soldeResultat;
+        $totalPassif += (float) $resultatExercice;
     }
 
 } catch (Throwable $exception) {
@@ -378,7 +359,8 @@ $nombreLignes = max(count($actifs), count($passifs));
     <div class="page">
         <div class="carte">
             <h1>Bilan comptable</h1>
-            <p class="description">Affichage du bilan par exercice. Les comptes sont filtrés selon l’année comptable enregistrée dans la colonne <strong>annee</strong>, avec repli sur la date d’écriture si cette colonne est vide.</p>
+            <p class="description">Affichage du bilan par exercice. Soldes cumulés de chaque compte jusqu’à la fin de l’exercice (à-nouveaux de clôture non comptés deux fois) ; chaque compte de tiers ou de trésorerie est placé à l’actif ou au passif selon le sens de son solde.</p>
+            <?php if ($avisPeriode !== ''): ?><p class="description" style="color:#9a5b00;font-weight:bold;"><?php echo echapper($avisPeriode); ?></p><?php endif; ?>
 
             <form class="controles" method="get" action="bilan_java.php">
                 <label>

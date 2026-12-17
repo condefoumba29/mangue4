@@ -121,6 +121,29 @@ function factPdo(): PDO
         KEY idx_documents_lignes_document (document_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    // Case « Mettre à jour la gestion des stocks » : choisie document par document.
+    $colonne = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'documents_commerciaux' AND COLUMN_NAME = 'lier_stock'")->fetchColumn();
+    if ($colonne === 0) {
+        $pdo->exec('ALTER TABLE documents_commerciaux ADD COLUMN lier_stock TINYINT(1) NOT NULL DEFAULT 1 AFTER stock_mouvemente');
+        // Les avoirs existants ne touchaient pas au stock : on garde ce comportement pour eux.
+        $pdo->exec("UPDATE documents_commerciaux SET lier_stock = 0 WHERE type_document = 'avoir'");
+    }
+
+    // Règlements des factures et avoirs (comme Sage) : chacun génère une pièce en journal de trésorerie.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS documents_reglements (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        document_id INT UNSIGNED NOT NULL,
+        date_reglement DATE NOT NULL,
+        montant DECIMAL(15,2) NOT NULL,
+        compte_tresorerie VARCHAR(12) NOT NULL,
+        journal VARCHAR(100) NOT NULL,
+        piece INT NOT NULL,
+        cree_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        cree_par VARCHAR(150) NOT NULL DEFAULT '',
+        KEY idx_reglements_document (document_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
     return $pdo;
 }
 
@@ -221,7 +244,139 @@ function factChargerDocument(PDO $pdo, int $id): ?array
     return $document;
 }
 
+/**
+ * Effet d'un document sur le stock à sa validation : 'sortie', 'entree' ou '' (aucun).
+ * - bon de livraison / réception : toujours concerné ;
+ * - facture : concernée si elle n'est pas issue d'un bon de livraison / réception (déjà mouvementé) ;
+ * - avoir : retour de marchandise (vente → entrée, achat → sortie) ;
+ * - devis, commande : jamais.
+ * Le mouvement n'a lieu que si la case « lier au stock » du document est cochée.
+ */
+function factSensStock(PDO $pdo, array $document): string
+{
+    $vente = $document['domaine'] === 'vente';
+    switch ($document['type_document']) {
+        case 'livraison':
+            return $vente ? 'sortie' : 'entree';
+        case 'facture':
+            return factIssuDuneLivraison($pdo, $document) ? '' : ($vente ? 'sortie' : 'entree');
+        case 'avoir':
+            return $vente ? 'entree' : 'sortie';
+    }
+    return '';
+}
+
 /** Vrai si le document, ou un document dont il est issu, est un bon de livraison / réception. */
+// Intitulé d'un compte général imputable du plan comptable (null s'il n'existe pas ou n'est pas imputable).
+function factLibelleCompteGeneral(PDO $pdo, string $code): ?string
+{
+    if (!preg_match('/^[0-9]{2,12}$/', $code)) {
+        return null;
+    }
+    $requete = $pdo->prepare('SELECT libelle FROM comptes_syscohada8
+        WHERE TRIM(code) = :code AND compte_mouvement = 1 AND libelle IS NOT NULL LIMIT 1');
+    $requete->execute([':code' => $code]);
+    $libelle = $requete->fetchColumn();
+    return $libelle === false ? null : trim((string) $libelle);
+}
+
+/**
+ * État des règlements d'une facture ou d'un avoir comptabilisé sur un tiers, calculé sur les écritures réelles
+ * (une écriture modifiée ou supprimée dans la Saisie du journal est prise en compte).
+ * Renvoie null si le document n'est pas réglable (pas de tiers, pas comptabilisé, écriture introuvable).
+ */
+function factEtatReglement(PDO $pdo, array $document): ?array
+{
+    if (!in_array($document['type_document'], ['facture', 'avoir'], true) || empty($document['tiers_id'])
+        || empty($document['piece_comptable'])) {
+        return null;
+    }
+    $journalDocument = $document['domaine'] === 'vente' ? 'Vente' : 'Achats';
+    $requete = $pdo->prepare("SELECT id, compte, COALESCE(debit, 0) + COALESCE(credit, 0) AS montant FROM comptes_syscohada8
+        WHERE piece = :piece AND TRIM(type_journal) = :journal AND date IS NOT NULL AND compte_collectif_tiers IS NOT NULL
+        ORDER BY id LIMIT 1");
+    $requete->execute([':piece' => (int) $document['piece_comptable'], ':journal' => $journalDocument]);
+    $ligneTiers = $requete->fetch(PDO::FETCH_ASSOC);
+    if (!$ligneTiers) {
+        return null;
+    }
+    $compteTiers = (int) $ligneTiers['compte'];
+
+    $requete = $pdo->prepare('SELECT * FROM documents_reglements WHERE document_id = :id ORDER BY date_reglement, id');
+    $requete->execute([':id' => (int) $document['id']]);
+    $reglements = $requete->fetchAll(PDO::FETCH_ASSOC);
+    $montantEcriture = $pdo->prepare('SELECT COUNT(*) AS nb, COALESCE(SUM(COALESCE(debit, 0) + COALESCE(credit, 0)), 0) AS montant
+        FROM comptes_syscohada8 WHERE piece = :piece AND TRIM(type_journal) = :journal AND compte = :compte AND date IS NOT NULL');
+    $regle = 0;
+    foreach ($reglements as &$reglement) {
+        $montantEcriture->execute([':piece' => (int) $reglement['piece'], ':journal' => $reglement['journal'], ':compte' => $compteTiers]);
+        $ecriture = $montantEcriture->fetch(PDO::FETCH_ASSOC);
+        $reglement['ecriture_presente'] = (int) $ecriture['nb'] > 0;
+        $reglement['montant_ecriture'] = (int) $ecriture['montant'];
+        $regle += $reglement['montant_ecriture'];
+    }
+    unset($reglement);
+
+    return [
+        'compte_tiers' => $compteTiers,
+        'ligne_facture' => (int) $ligneTiers['id'],
+        'montant' => (int) $ligneTiers['montant'],
+        'regle' => $regle,
+        'reste' => (int) $ligneTiers['montant'] - $regle,
+        'reglements' => $reglements,
+    ];
+}
+
+/** Vrai si le document est noté comptabilisé mais que son écriture n'existe plus (supprimée en comptabilité). */
+function factEcritureAbsente(PDO $pdo, array $document): bool
+{
+    if (empty($document['piece_comptable'])) {
+        return false;
+    }
+    $requete = $pdo->prepare('SELECT COUNT(*) FROM comptes_syscohada8 WHERE piece = :piece AND TRIM(type_journal) = :journal AND date IS NOT NULL');
+    $requete->execute([':piece' => (int) $document['piece_comptable'], ':journal' => $document['domaine'] === 'vente' ? 'Vente' : 'Achats']);
+    return (int) $requete->fetchColumn() === 0;
+}
+
+/** Lettre la facture et ses règlements quand elle est entièrement réglée (lignes non encore lettrées). */
+function factLettrerSiSolde(PDO $pdo, array $document, string $utilisateur): ?string
+{
+    $etat = factEtatReglement($pdo, $document);
+    if ($etat === null || $etat['reste'] !== 0 || $etat['reglements'] === []) {
+        return null;
+    }
+    if (!lettrageTableExiste($pdo)) {
+        return null; // la table est créée hors transaction par l'appelant (assurerLettrages)
+    }
+    $ids = [$etat['ligne_facture']];
+    $lignes = $pdo->prepare('SELECT id FROM comptes_syscohada8 WHERE piece = :piece AND TRIM(type_journal) = :journal AND compte = :compte');
+    foreach ($etat['reglements'] as $reglement) {
+        $lignes->execute([':piece' => (int) $reglement['piece'], ':journal' => $reglement['journal'], ':compte' => $etat['compte_tiers']]);
+        foreach ($lignes->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            $ids[] = (int) $id;
+        }
+    }
+    $marqueurs = implode(',', array_fill(0, count($ids), '?'));
+    $dejaLettrees = $pdo->prepare("SELECT COUNT(*) FROM lettrages WHERE ligne_id IN ($marqueurs)");
+    $dejaLettrees->execute($ids);
+    if ((int) $dejaLettrees->fetchColumn() > 0) {
+        return null; // déjà lettré (à la main ou automatiquement) : on n'y touche pas
+    }
+    $lettre = prochaineLettre($pdo, $etat['compte_tiers']);
+    $insertion = $pdo->prepare("INSERT INTO lettrages (ligne_id, compte, lettre, mode, lettre_le, lettre_par)
+        VALUES (:id, :compte, :lettre, 'automatique', NOW(), :par)");
+    foreach ($ids as $id) {
+        $insertion->execute([':id' => $id, ':compte' => $etat['compte_tiers'], ':lettre' => $lettre, ':par' => $utilisateur]);
+    }
+    return $lettre;
+}
+
+// Document dont la contrepartie est un compte général (caisse, banque…) au lieu d'un tiers.
+function factContrepartieCompte(array $document): bool
+{
+    return empty($document['tiers_id']) && trim((string) ($document['tiers_compte'] ?? '')) !== '';
+}
+
 function factIssuDuneLivraison(PDO $pdo, array $document): bool
 {
     $origine = (int) ($document['document_origine_id'] ?? 0);

@@ -41,8 +41,10 @@ $credit = montantLigne($_POST['credit'] ?? '');
 $compteCollectifTier = trim((string) ($_POST['tier_compte_parent'] ?? ''));
 $numeroTier = trim((string) ($_POST['tier_numero'] ?? ''));
 
-// La ligne doit appartenir à la pièce ouverte dans cette session.
-if ($piece <= 0 || $piece !== (int) ($_SESSION['mon_nombre'] ?? 0)) {
+// La ligne doit appartenir à la pièce ouverte dans cette session. Pièce 0 = aucune pièce commencée :
+// le numéro sera attribué juste avant l'enregistrement de cette première ligne.
+$pieceSession = (int) ($_SESSION['mon_nombre'] ?? 0);
+if ($piece < 0 || $piece !== $pieceSession) {
     refuserLigne('La pièce en cours a changé : rechargez la page et ressaisissez la ligne.');
 }
 $dateLigne = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
@@ -96,6 +98,13 @@ try {
     }
     $infoJournal = ['code' => $journauxConnus[$typeJournal]];
 
+    // Journal clôturé totalement pour ce mois : plus aucun ajout.
+    require_once __DIR__ . '/cloture_journaux_commun.php';
+    $refusCloture = refusAjoutJournal($pdo, $typeJournal, $date);
+    if ($refusCloture !== '') {
+        refuserLigne($refusCloture);
+    }
+
     // Compte : soit un tiers du plan tiers (collectif + n°), soit un compte imputable du plan comptable.
     $tiersJava = '';
     $collectif = null;
@@ -133,6 +142,16 @@ try {
         }
     }
 
+    // Première ligne d'une nouvelle pièce : le numéro est pris au compteur et la ligne enregistrée
+    // dans la même transaction. Si l'enregistrement échoue, le compteur revient en arrière (pas de trou).
+    $nouvellePiece = $piece === 0;
+    if ($nouvellePiece) {
+        require_once __DIR__ . '/numerotation_pieces.php';
+        assurerCompteurPieces($pdo);
+        $pdo->beginTransaction();
+        $piece = prochainNumeroPiece($pdo);
+    }
+
     $insertion = $pdo->prepare(
         'INSERT INTO comptes_syscohada8
             (date, compte, libelle_piece, piece, intitule_compte, debit, credit, type_journal, code_journal, annee, mois,
@@ -157,9 +176,17 @@ try {
         ':numero_tiers' => $numero,
         ':tiers_java' => $tiersJava,
     ]);
+    if ($nouvellePiece) {
+        $pdo->commit();
+        $_SESSION['mon_nombre'] = $piece;
+    }
 } catch (Throwable $exception) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
     error_log('Ajout de ligne (document4) : ' . $exception->getMessage());
-    refuserLigne('La ligne n’a pas pu être enregistrée. Réessayez.');
+    refuserLigne((function_exists('messageClotureJournal') ? messageClotureJournal($exception) : null)
+        ?? 'La ligne n’a pas pu être enregistrée. Réessayez.');
 }
 
 header('Location: java2.php', true, 303);

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/numerotation_pieces.php';
 require_once __DIR__ . '/controle_dates.php';
+require_once __DIR__ . '/cloture_journaux_commun.php';
 if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
 exigerCsrfPost();
 
@@ -236,6 +237,10 @@ try {
             if ($erreurDate !== null) {
                 tvaRediriger($parametresVue, '', 'Liquidation impossible. ' . $erreurDate);
             }
+            $refusCloture = refusAjoutJournal($pdo, TVA_JOURNAL, $dateFin);
+            if ($refusCloture !== '') {
+                tvaRediriger($parametresVue, '', 'Liquidation impossible. ' . $refusCloture);
+            }
             $chevauchement = $pdo->prepare('SELECT piece FROM declarations_tva WHERE NOT (date_fin < :debut OR date_debut > :fin) LIMIT 1');
             $chevauchement->execute([':debut' => $dateDebut, ':fin' => $dateFin]);
             if ($chevauchement->fetchColumn()) {
@@ -337,6 +342,10 @@ try {
             if ($verifierCloture->fetchColumn()) {
                 tvaRediriger($parametresVue, '', 'L’exercice ' . $declaration['annee'] . ' est clôturé : la déclaration ne peut plus être annulée.');
             }
+            $refusCloture = refusModificationPiece($pdo, (int) $declaration['piece']);
+            if ($refusCloture !== '') {
+                tvaRediriger($parametresVue, '', 'Annulation impossible. ' . $refusCloture);
+            }
             $suivante = $pdo->prepare('SELECT 1 FROM declarations_tva WHERE date_debut > :fin LIMIT 1');
             $suivante->execute([':fin' => $declaration['date_fin']]);
             if ($suivante->fetchColumn()) {
@@ -379,7 +388,7 @@ try {
         $pdo->rollBack();
     }
     error_log('Gestion TVA : ' . $exception->getMessage());
-    $erreur = 'Une erreur est survenue avec la base de données (mangue4). Réessayez ou vérifiez les tables.';
+    $erreur = messageClotureJournal($exception) ?? 'Une erreur est survenue avec la base de données (mangue4). Réessayez ou vérifiez les tables.';
 }
 
 $tvaNette = $tvaCollectee - $tvaDeductible - $creditAnterieur;

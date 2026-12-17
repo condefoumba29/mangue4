@@ -12,16 +12,30 @@ $pdoSaisie = new PDO(
 );
 
 require_once __DIR__ . '/numerotation_pieces.php';
-if (!isset($_SESSION['mon_nombre'])) {
-    // Numéro de pièce successif (2, 3, 4, ...) réservé pour la pièce en cours.
-    $_SESSION['mon_nombre'] = prochainNumeroPiece($pdoSaisie);
-}
+// Le numéro de pièce n'est PAS réservé à l'ouverture de la page : il est attribué par document4.php
+// à l'enregistrement de la première ligne. Ouvrir la page puis partir (déconnexion, autre appareil…)
+// ne consomme donc aucun numéro et ne crée pas de trou dans la suite.
+$pieceEnCours = (int) ($_SESSION['mon_nombre'] ?? 0);
+// Numéro qui sera attribué à la première ligne (affichage seulement, rien n'est réservé).
+$numeroAffiche = $pieceEnCours > 0 ? $pieceEnCours : apercuProchainNumeroPiece($pdoSaisie);
 
 $messageSaisie = (string) ($_SESSION['message_saisie'] ?? '');
 unset($_SESSION['message_saisie']);
 
 if (($_POST['action'] ?? '') === 'supprimer_piece_en_cours') {
-    $pieceEnCours = (int) $_SESSION['mon_nombre'];
+    if ($pieceEnCours <= 0) {
+        $_SESSION['message_saisie'] = 'Aucune écriture à supprimer pour la saisie en cours.';
+        header('Location: java2.php', true, 303);
+        exit;
+    }
+    // Journal clôturé (partiel ou total) pour le mois de la pièce : suppression interdite.
+    require_once __DIR__ . '/cloture_journaux_commun.php';
+    $refusCloture = refusModificationPiece($pdoSaisie, $pieceEnCours);
+    if ($refusCloture !== '') {
+        $_SESSION['erreur_saisie'] = $refusCloture;
+        header('Location: java2.php', true, 303);
+        exit;
+    }
     $pdoSaisie->beginTransaction();
     try {
         $suppression = $pdoSaisie->prepare(
@@ -56,11 +70,14 @@ if (($_POST['action'] ?? '') === 'supprimer_piece_en_cours') {
     exit;
 }
 
-$java2 = $pdoSaisie->prepare(
-    'SELECT * FROM comptes_syscohada8 WHERE piece = :piece ORDER BY id DESC LIMIT 1'
-);
-$java2->execute([':piece' => $_SESSION['mon_nombre']]);
-$java4 = $java2->fetch(PDO::FETCH_OBJ);
+$java4 = false;
+if ($pieceEnCours > 0) {
+    $java2 = $pdoSaisie->prepare(
+        'SELECT * FROM comptes_syscohada8 WHERE piece = :piece ORDER BY id DESC LIMIT 1'
+    );
+    $java2->execute([':piece' => $pieceEnCours]);
+    $java4 = $java2->fetch(PDO::FETCH_OBJ);
+}
 
 if ($java4) {
     $_SESSION['date_java4'] = $java4->date;
@@ -78,45 +95,40 @@ $dateChamp = $java8 !== '' ? $java8 : $dateMax;
 $java6 = (string) ($_SESSION['libelle_java4'] ?? '');
 $mangue6 = (string) ($_SESSION['type_journal'] ?? '');
 
-$course8 = $pdoSaisie->prepare(
-    'SELECT * FROM comptes_syscohada8 WHERE piece = :piece ORDER BY id ASC'
-);
-$course8->execute([':piece' => $_SESSION['mon_nombre']]);
-$mangue1 = $course8->fetchAll(PDO::FETCH_OBJ);
+$mangue1 = [];
+if ($pieceEnCours > 0) {
+    $course8 = $pdoSaisie->prepare(
+        'SELECT * FROM comptes_syscohada8 WHERE piece = :piece ORDER BY id ASC'
+    );
+    $course8->execute([':piece' => $pieceEnCours]);
+    $mangue1 = $course8->fetchAll(PDO::FETCH_OBJ);
+}
 $nombreEcrituresEnCours = count($mangue1);
 // Refus envoyé par document4.php (ajout de ligne) : affiché comme une erreur.
 $erreurSaisie = (string) ($_SESSION['erreur_saisie'] ?? '');
 unset($_SESSION['erreur_saisie']);
 
 if(isset($_POST['enregistrer'])){
-    $requeteTotaux = $pdoSaisie->prepare(
-        'SELECT COUNT(*) AS nombre_ecritures,
-                COALESCE(SUM(debit), 0) AS debit_java,
-                COALESCE(SUM(credit), 0) AS credit_java
-         FROM comptes_syscohada8
-         WHERE piece = :piece'
-    );
-    $requeteTotaux->execute([':piece' => $_SESSION['mon_nombre']]);
-    $totaux = $requeteTotaux->fetch(PDO::FETCH_ASSOC);
+    $totaux = ['nombre_ecritures' => 0, 'debit_java' => 0, 'credit_java' => 0];
+    if ($pieceEnCours > 0) {
+        $requeteTotaux = $pdoSaisie->prepare(
+            'SELECT COUNT(*) AS nombre_ecritures,
+                    COALESCE(SUM(debit), 0) AS debit_java,
+                    COALESCE(SUM(credit), 0) AS credit_java
+             FROM comptes_syscohada8
+             WHERE piece = :piece'
+        );
+        $requeteTotaux->execute([':piece' => $pieceEnCours]);
+        $totaux = $requeteTotaux->fetch(PDO::FETCH_ASSOC);
+    }
 
     if (
         (int) $totaux['nombre_ecritures'] > 0 &&
         (int) $totaux['debit_java'] === (int) $totaux['credit_java']
     ) {
-        // Marque d'enregistrement : on écrit 1 dans la colonne piece_java8 (et non plus dans piece).
-        $colonnePieceJava8 = $pdoSaisie->query(
-            "SELECT COUNT(*) FROM information_schema.columns
-             WHERE table_schema = DATABASE() AND table_name = 'comptes_syscohada8' AND column_name = 'piece_java8'"
-        )->fetchColumn();
-        if ((int) $colonnePieceJava8 === 0) {
-            $pdoSaisie->exec('ALTER TABLE comptes_syscohada8 ADD COLUMN piece_java8 INT NULL DEFAULT NULL');
-        }
-        $statement = $pdoSaisie->prepare(
-            'INSERT INTO comptes_syscohada8 (piece, piece_java8) VALUES (0, :piece_java8)'
-        );
-        $statement->execute([':piece_java8' => 1]);
-
-        $_SESSION['message_saisie'] = 'La pièce n° ' . (int) $_SESSION['mon_nombre'] . ' est enregistrée. Une nouvelle pièce est ouverte.';
+        // Pièce terminée : on libère la session. Le numéro suivant ne sera attribué qu'à la première ligne
+        // de la prochaine pièce (aucune ligne « marque » n'est plus ajoutée dans la table des écritures).
+        $_SESSION['message_saisie'] = 'La pièce n° ' . $pieceEnCours . ' est enregistrée. Vous pouvez saisir la pièce suivante.';
         unset(
             $_SESSION['mon_nombre'],
             $_SESSION['date_java4'],
@@ -318,7 +330,11 @@ function montantSaisie($valeur): string
         </header>
         <div class="saisie-corps">
           <div class="saisie-resume">
-            <div class="saisie-info"><span>N° de pièce</span><strong><?php echo (int) $_SESSION['mon_nombre']; ?></strong></div>
+            <?php if ($pieceEnCours > 0): ?>
+              <div class="saisie-info"><span>N° de pièce</span><strong><?php echo $pieceEnCours; ?></strong></div>
+            <?php else: ?>
+              <div class="saisie-info" title="Le numéro est attribué à l’ajout de la première ligne"><span>N° de pièce (prévu)</span><strong><?php echo (int) $numeroAffiche; ?></strong></div>
+            <?php endif; ?>
             <div class="saisie-info"><span>Journal</span><strong><?php echo $mangue6 !== '' ? echapperSaisie($mangue6) : '—'; ?></strong></div>
             <div class="saisie-info"><span>Date</span><strong><?php echo $java8 !== '' ? echapperSaisie($java8) : '—'; ?></strong></div>
             <div class="saisie-info"><span>Lignes</span><strong><?php echo (int) $nombreEcrituresEnCours; ?></strong></div>
@@ -334,7 +350,7 @@ function montantSaisie($valeur): string
 
           <form action="document4.php" method="POST" autocomplete="off" id="mon_formulaire">
             <input type="hidden" name="csrf_token" value="<?php echo echapperSaisie($_SESSION['csrf_auth']); ?>">
-            <input type="hidden" name="piece" value="<?php echo (int) $_SESSION['mon_nombre']; ?>">
+            <input type="hidden" name="piece" value="<?php echo $pieceEnCours; ?>">
             <input type="hidden" name="annee" value="<?php echo anneeComptableParDefaut(); ?>">
             <input type="hidden" name="mois" value="<?php echo date('m'); ?>">
             <input type="hidden" name="compte_java">

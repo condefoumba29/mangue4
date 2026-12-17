@@ -66,9 +66,11 @@ function efClasserBilan(string $code, int $solde): array
 
     switch ($code[0]) {
         case '1':
+            // Comptes 13 : le résultat de l'exercice (CJ) est calculé à partir des classes 6 à 8 ; un solde en 13
+            // ne peut donc venir que de l'affectation d'un résultat antérieur : il est présenté en report à nouveau.
             $regles = [
                 ['CB', ['109']], ['CA', ['101', '102', '103', '104']], ['CD', ['105']], ['CE', ['106']],
-                ['CF', ['111', '112', '113']], ['CG', ['11']], ['CH', ['12']], ['CJ', ['13']], ['CL', ['14']],
+                ['CF', ['111', '112', '113']], ['CG', ['11']], ['CH', ['12', '13']], ['CL', ['14']],
                 ['CM', ['15']], ['DA', ['16', '18']], ['DB', ['17']], ['DC', ['19']],
             ];
             foreach ($regles as [$ref, $prefixes]) {
@@ -440,36 +442,48 @@ function efTft(array $n, array $n1, array $mouvements): array
 
 // [réf, libellé, type ('ligne' | 'solde' | 'final'), signe affiché]
 const EF_TFT = [
-    ['ZA', 'Trésorerie nette au 1er janvier (trésorerie actif N-1 - trésorerie passif N-1)', 'final', ''],
+    ['ZA', 'Trésorerie nette à l’ouverture de l’exercice (trésorerie actif N-1 - trésorerie passif N-1)  A', 'final', ''],
     ['', 'Flux de trésorerie provenant des activités opérationnelles', 'titre', ''],
     ['FA', 'Capacité d’autofinancement globale (CAFG)', 'ligne', ''],
     ['FB', '- Variation d’actif circulant HAO', 'ligne', '-'],
     ['FC', '- Variation des stocks', 'ligne', '-'],
     ['FD', '- Variation des créances', 'ligne', '-'],
     ['FE', '+ Variation du passif circulant', 'ligne', '+'],
-    ['ZB', 'Flux de trésorerie provenant des activités opérationnelles (somme FA à FE)', 'solde', ''],
+    ['ZB', 'Flux de trésorerie provenant des activités opérationnelles (somme FA à FE)  B', 'solde', ''],
     ['', 'Flux de trésorerie provenant des activités d’investissement', 'titre', ''],
     ['FF', '- Décaissements liés aux acquisitions d’immobilisations incorporelles', 'ligne', '-'],
     ['FG', '- Décaissements liés aux acquisitions d’immobilisations corporelles', 'ligne', '-'],
     ['FH', '- Décaissements liés aux acquisitions d’immobilisations financières', 'ligne', '-'],
     ['FI', '+ Encaissements liés aux cessions d’immobilisations incorporelles et corporelles', 'ligne', '+'],
     ['FJ', '+ Encaissements liés aux cessions d’immobilisations financières', 'ligne', '+'],
-    ['ZC', 'Flux de trésorerie provenant des activités d’investissement (somme FF à FJ)', 'solde', ''],
+    ['ZC', 'Flux de trésorerie provenant des activités d’investissement (somme FF à FJ)  C', 'solde', ''],
     ['', 'Flux de trésorerie provenant du financement par les capitaux propres', 'titre', ''],
     ['FK', '+ Augmentations de capital par apports nouveaux', 'ligne', '+'],
     ['FL', '+ Subventions d’investissement reçues', 'ligne', '+'],
     ['FM', '- Prélèvements sur le capital', 'ligne', '-'],
     ['FN', '- Dividendes versés', 'ligne', '-'],
-    ['ZD', 'Flux de trésorerie provenant des capitaux propres (somme FK à FN)', 'solde', ''],
+    ['ZD', 'Flux de trésorerie provenant des capitaux propres (somme FK à FN)  D', 'solde', ''],
     ['', 'Trésorerie provenant du financement par les capitaux étrangers', 'titre', ''],
     ['FO', '+ Emprunts', 'ligne', '+'],
     ['FP', '+ Autres dettes financières', 'ligne', '+'],
     ['FQ', '- Remboursements des emprunts et autres dettes financières', 'ligne', '-'],
-    ['ZE', 'Flux de trésorerie provenant des capitaux étrangers (somme FO à FQ)', 'solde', ''],
-    ['ZF', 'Flux de trésorerie provenant des activités de financement (D + E)', 'solde', ''],
-    ['ZG', 'VARIATION DE LA TRÉSORERIE NETTE DE LA PÉRIODE (B + C + F)', 'solde', ''],
-    ['ZH', 'Trésorerie nette au 31 décembre (G + A)', 'final', ''],
+    ['ZE', 'Flux de trésorerie provenant des capitaux étrangers (somme FO à FQ)  E', 'solde', ''],
+    ['ZF', 'Flux de trésorerie provenant des activités de financement (D + E)  F', 'solde', ''],
+    ['ZG', 'VARIATION DE LA TRÉSORERIE NETTE DE LA PÉRIODE (B + C + F)  G', 'solde', ''],
+    ['ZH', 'Trésorerie nette à la clôture de l’exercice (G + A)  H', 'final', ''],
 ];
+
+// Vrai si la période [début, fin] chevauche un exercice déjà connu (ex. année civile 2026
+// alors que l'exercice 2027 va du 11/12/2026 au 31/12/2027).
+function efChevaucheExercice(array $exercices, string $debut, string $fin): bool
+{
+    foreach ($exercices as $periode) {
+        if ($debut <= $periode['fin'] && $fin >= $periode['debut']) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // Note 3 : tableau des immobilisations (brut) et des amortissements par rubrique d'actif immobilisé.
 function efNoteImmobilisations(array $n, array $n1, array $mouvements): array
@@ -564,7 +578,8 @@ try {
     }
     foreach ($pdo->query('SELECT DISTINCT YEAR(date) AS annee FROM comptes_syscohada8 WHERE date IS NOT NULL AND (COALESCE(debit, 0) <> 0 OR COALESCE(credit, 0) <> 0)') as $ligne) {
         $annee = (int) $ligne['annee'];
-        if ($annee >= 2000 && $annee <= 2100 && !isset($exercices[$annee])) {
+        if ($annee >= 2000 && $annee <= 2100 && !isset($exercices[$annee])
+            && !efChevaucheExercice($exercices, $annee . '-01-01', $annee . '-12-31')) {
             $exercices[$annee] = ['debut' => $annee . '-01-01', 'fin' => $annee . '-12-31'];
         }
     }
@@ -579,10 +594,19 @@ try {
         $exerciceChoisi = $parDefaut;
     }
     $periodeN = $exercices[$exerciceChoisi];
-    $periodeN1 = $exercices[$exerciceChoisi - 1] ?? null;
+    // Exercice N-1 : celui qui se termine la veille du début de N. À défaut (premier exercice),
+    // une période qui s'arrête la veille du début de N : la trésorerie d'ouverture (ZA) vaut alors 0
+    // s'il n'existe aucune écriture antérieure.
+    $finN1 = (new DateTimeImmutable($periodeN['debut']))->modify('-1 day')->format('Y-m-d');
+    $periodeN1 = null;
+    foreach ($exercices as $periode) {
+        if ($periode['fin'] === $finN1) {
+            $periodeN1 = $periode;
+            break;
+        }
+    }
     if ($periodeN1 === null) {
-        $finN1 = (new DateTimeImmutable($periodeN['debut']))->modify('-1 day');
-        $periodeN1 = ['debut' => ($exercices[$exerciceChoisi - 1]['debut'] ?? $finN1->format('Y') . '-01-01'), 'fin' => $finN1->format('Y-m-d')];
+        $periodeN1 = ['debut' => substr($finN1, 0, 4) . '-01-01', 'fin' => $finN1];
     }
 
     // Pièces d'à-nouveau et de clôture générées par « Fin d'exercice » : exclues (elles reprennent des soldes déjà comptés).
@@ -928,7 +952,8 @@ $ecartN1 = $etatsN1 ? $etatsN1['total_actif'] - $etatsN1['total_passif'] : 0;
             <?php $valeur = (int) $tft[$ref] * ($signe === '-' ? -1 : 1); ?>
             <tr class="<?php echo $type === 'final' ? 'solde-final' : ($type === 'solde' ? 'solde' : 'ligne'); ?>">
               <td class="ref"><?php echo $ref; ?></td>
-              <td class="libelle"><?php echo efEchapper($libelle); ?></td>
+              <?php $lettre = preg_match('/\s{2}([A-H])$/u', $libelle, $m) ? $m[1] : ''; ?>
+              <td class="libelle"><?php echo efEchapper($lettre !== '' ? substr($libelle, 0, -3) : $libelle); ?><?php if ($lettre !== ''): ?><strong style="float:right;padding-left:12px"><?php echo $lettre; ?></strong><?php endif; ?></td>
               <td class="num"><?php echo efMontant($valeur); ?></td>
             </tr>
           <?php endif; ?>

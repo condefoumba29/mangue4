@@ -2,6 +2,7 @@
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/numerotation_pieces.php';
 require_once __DIR__ . '/controle_dates.php';
+require_once __DIR__ . '/cloture_journaux_commun.php';
 
 // Régularisations d'inventaire (journal OD) et extournes.
 // Une régularisation « à extourner » reçoit sa contre-écriture complète dès l'enregistrement,
@@ -78,6 +79,10 @@ function pieceDocument(array $document): int
 
 function ecrireLignesJournal(PDO $pdo, array $lignes, string $date, string $libelle, int $piece, string $journal): void
 {
+    $refusCloture = refusAjoutJournal($pdo, $journal, $date);
+    if ($refusCloture !== '') {
+        throw new RuntimeException($refusCloture);
+    }
     $insertion = $pdo->prepare("INSERT INTO comptes_syscohada8
         (date, compte, libelle_piece, piece, intitule_compte, debit, credit, type_journal, code_journal, annee, mois)
         VALUES (:date, :compte, :libelle_piece, :piece, :intitule_compte, :debit, :credit, :journal, 'OD', :annee, :mois)");
@@ -150,6 +155,10 @@ function creerExtourne(PDO $pdo, array $document): int
 // Supprime un document de suivi et ses écritures du journal.
 function supprimerDocument(PDO $pdo, array $document, string $journal): void
 {
+    $refusCloture = refusModificationPiece($pdo, pieceDocument($document), $journal);
+    if ($refusCloture !== '') {
+        throw new RuntimeException($refusCloture);
+    }
     $pdo->prepare('DELETE FROM comptes_syscohada8 WHERE piece = :piece AND type_journal = :journal')
         ->execute([':piece' => pieceDocument($document), ':journal' => $journal]);
     $pdo->prepare('DELETE FROM regularisation_lignes WHERE document_id = :id')->execute([':id' => (int) $document['id']]);
@@ -572,7 +581,7 @@ if (!$saisie['lignes']) {
                             <?php foreach ($saisie['lignes'] as $ligne): ?>
                                 <tr>
                                     <td><input class="account-input" name="compte[]" list="comptes-disponibles" inputmode="numeric" pattern="[0-9]{2,12}" placeholder="Ex. 4081" value="<?php echo echapperRegularisation($ligne['compte']); ?>"></td>
-                                    <td class="intitule"></td>
+                                    <td class="reg-intitule"></td>
                                     <td><input class="montant" name="debit[]" type="number" min="0" step="1" placeholder="0" value="<?php echo echapperRegularisation($ligne['debit']); ?>"></td>
                                     <td><input class="montant" name="credit[]" type="number" min="0" step="1" placeholder="0" value="<?php echo echapperRegularisation($ligne['credit']); ?>"></td>
                                     <td class="no-print"><button type="button" class="secondary-button supprimer-ligne">Supprimer</button></td>
@@ -688,7 +697,7 @@ if (!$saisie['lignes']) {
         let debit = 0, credit = 0;
         Array.from(corps.rows).forEach(function (tr) {
             const compte = tr.querySelector('.account-input').value.trim();
-            tr.querySelector('.intitule').textContent = compte === '' ? '' : (libelles[compte] || 'Compte inconnu ou non imputable');
+            tr.querySelector('.reg-intitule').textContent = compte === '' ? '' : (libelles[compte] || 'Compte inconnu ou non imputable');
             debit += parseInt(tr.querySelector('[name="debit[]"]').value, 10) || 0;
             credit += parseInt(tr.querySelector('[name="credit[]"]').value, 10) || 0;
         });

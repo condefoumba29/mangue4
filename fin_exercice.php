@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/numerotation_pieces.php';
+require_once __DIR__ . '/cloture_journaux_commun.php';
 
 // Clôture d'un exercice : calcule le résultat (classes 6, 7, 8) et génère l'écriture d'à-nouveau
 // (classes 1 à 5, compte par compte, avec le résultat reporté au 121 ou au 129).
@@ -355,10 +356,24 @@ try {
         if ($exerciceAnterieurOuvert !== null) {
             throw new RuntimeException('Clôturez d’abord l’exercice ' . $exerciceAnterieurOuvert . ', qui contient encore des écritures.');
         }
+        // Une année non définie (année civile) ne doit pas chevaucher un exercice défini dans « Créer un exercice ».
+        if (!isset($periodes[$annee])) {
+            foreach ($periodes as $numero => $periode) {
+                if ($periode['date_debut'] <= $finExercice && $periode['date_fin'] >= $debutExercice) {
+                    throw new RuntimeException('L’année ' . $annee . ' chevauche l’exercice ' . $numero . ' (du '
+                        . dateAfficheeCloture((string) $periode['date_debut']) . ' au ' . dateAfficheeCloture((string) $periode['date_fin'])
+                        . ') : clôturez l’exercice ' . $numero . '.');
+                }
+            }
+        }
         if (!$ecrituresEquilibrees) {
             throw new RuntimeException('Clôture impossible : l’à-nouveau n’est pas équilibré. Vérifiez que toutes les pièces de l’exercice sont équilibrées.');
         }
 
+        $refusCloture = refusAjoutJournal($pdo, 'À nouveau', $dateOuverture);
+        if ($refusCloture !== '') {
+            throw new RuntimeException($refusCloture);
+        }
         assurerCompteurPieces($pdo);
         $pdo->beginTransaction();
         try {

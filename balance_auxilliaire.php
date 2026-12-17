@@ -167,10 +167,13 @@ function libelleTypeBalanceAuxiliaire($type): string
         .filtres input, .filtres select, .filtres button { min-height: 34px; padding: 6px 10px; border: 1px solid #b9b9b9; border-radius: 4px; }
         .filtres button { color: #fff; background: #666; cursor: pointer; }
         table { width: 100%; border-collapse: collapse; background: #fff; }
-        th, td { padding: 8px 10px; border: 1px solid #d7d7d7; text-align: right; font-size: 13px; white-space: nowrap; }
-        th { background: #ededed; text-align: center; }
-        th:nth-child(-n+9), td:nth-child(-n+9) { text-align: left; }
+        .tableau2 th, .tableau2 td { padding: 6px 7px; height: auto; border: 1px solid #d7d7d7; text-align: right; font-size: 12px; white-space: nowrap; }
+        /* Colonnes de texte (intitulé, adresse, conditions…) : retour à la ligne ; les montants restent sur une ligne. */
+        .tableau2 td:nth-child(3), .tableau2 td:nth-child(7), .tableau2 td:nth-child(9) { white-space: normal; overflow-wrap: anywhere; }
+        .tableau2 th { background: #ededed; text-align: center; white-space: normal; letter-spacing: 0; font-size: 11px; }
+        .tableau2 th:nth-child(-n+9), .tableau2 td:nth-child(-n+9) { text-align: left; }
         .total-row td { background: #f5f5f5; font-weight: bold; }
+        .tableau2 .total-row td + td { text-align: right; }
         .message { margin: 12px 0; padding: 10px; border-radius: 4px; }
         .message.error { color: #7a1c1c; background: #fde8e8; border: 1px solid #e6b1b1; }
         .message.info { color: #3c5267; background: #eaf3fb; border: 1px solid #c5dced; }

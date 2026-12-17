@@ -13,6 +13,9 @@ if (!in_array($typeFiltre, ['tous', 'client', 'fournisseur', 'salarie', 'autre']
     $typeFiltre = 'tous';
 }
 
+// Par défaut, les tiers sans écriture sur l'année sont masqués (case pour les afficher).
+$afficherSansEcriture = !empty($_GET['sans_ecriture']);
+
 $tierRecu = $_GET['tier'] ?? '';
 $tierFiltre = is_string($tierRecu) || is_int($tierRecu) ? trim((string) $tierRecu) : '';
 $erreur = '';
@@ -225,6 +228,10 @@ function libelleTypeLivreTiers($type): string
                         <option value="autre" <?php echo $typeFiltre === 'autre' ? 'selected' : ''; ?>>Autres</option>
                     </select>
                 </label>
+                <label style="display:flex; align-items:center; gap:6px; min-height:34px;">
+                    <input type="checkbox" name="sans_ecriture" value="1" style="min-height:0; width:auto; margin:0;" <?php echo $afficherSansEcriture ? 'checked' : ''; ?>>
+                    Afficher les tiers sans écriture
+                </label>
                 <button type="submit">Afficher</button>
             </form>
 
@@ -232,6 +239,8 @@ function libelleTypeLivreTiers($type): string
                 <div class="message error"><?php echo echapperLivreTiers($erreur); ?></div>
             <?php elseif ($tiersPourRecherche === []): ?>
                 <div class="message info">Aucun tiers du plan tiers ne correspond aux filtres sélectionnés.</div>
+            <?php elseif (!$afficherSansEcriture && ($nbMasques = count(array_diff_key($tiersPourRecherche, $ecrituresParTier))) > 0): ?>
+                <div class="message info"><?php echo $nbMasques; ?> tiers sans écriture en <?php echo (int) $anneeSelection; ?> <?php echo $nbMasques > 1 ? 'sont masqués' : 'est masqué'; ?>. Cochez « Afficher les tiers sans écriture » pour les voir.</div>
             <?php endif; ?>
 
             <table>
@@ -252,6 +261,9 @@ function libelleTypeLivreTiers($type): string
                     $totalCreditAffiche = 0.0;
                     foreach ($tiersPourRecherche as $idTier => $tier):
                         $comptes = $ecrituresParTier[$idTier] ?? [];
+                        if ($comptes === [] && !$afficherSansEcriture) {
+                            continue;
+                        }
                         $details = [
                             'Compte collectif' => $tier['compte_collectif'],
                             'Abréviation' => $tier['abrege'],

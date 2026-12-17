@@ -2,6 +2,7 @@
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/numerotation_pieces.php';
 require_once __DIR__ . '/controle_dates.php';
+require_once __DIR__ . '/cloture_journaux_commun.php';
 
 // Immobilisations et amortissements linéaires (prorata temporis au jour).
 // Les dotations sont imputées automatiquement (journal OD, type « Amortissement ») pour chaque exercice
@@ -144,9 +145,11 @@ function imputerDotationsDues(PDO $pdo, array $immobilisations, int $jusqua, arr
                 continue;
             }
             // Exercice clôturé, non défini ou déjà dépassé (antidatage) : la dotation n'est pas passée.
+            // Journal Amortissement clôturé totalement pour décembre : la dotation ne peut plus y être passée.
             if (!isset($autorisee[$annee])) {
                 $autorisee[$annee] = !exerciceClos($pdo, $annee)
-                    && controlerDateInventaire($pdo, sprintf('%04d-12-31', $annee)) === null;
+                    && controlerDateInventaire($pdo, sprintf('%04d-12-31', $annee)) === null
+                    && refusAjoutJournal($pdo, 'Amortissement', sprintf('%04d-12-31', $annee)) === '';
             }
             if (!$autorisee[$annee]) {
                 $closIgnores[$annee] = true;
@@ -163,6 +166,10 @@ function imputerDotationsDues(PDO $pdo, array $immobilisations, int $jusqua, arr
 function supprimerDotation(PDO $pdo, array $dotation): void
 {
     if (!empty($dotation['piece'])) {
+        $refusCloture = refusModificationPiece($pdo, (int) $dotation['piece'], 'Amortissement');
+        if ($refusCloture !== '') {
+            throw new RuntimeException($refusCloture);
+        }
         $pdo->prepare("DELETE FROM comptes_syscohada8 WHERE piece = :piece AND type_journal = 'Amortissement'")
             ->execute([':piece' => (int) $dotation['piece']]);
     }
@@ -283,7 +290,7 @@ try {
             }
             $message = 'Immobilisation « ' . $saisie['designation'] . ' » enregistrée. '
                 . ($passees > 0 ? $passees . ' dotation(s) imputée(s) automatiquement jusqu’en ' . date('Y') . '.' : 'Aucune dotation due pour l’instant.')
-                . ($clos ? ' Exercice(s) non imputé(s) car clôturé(s), non défini(s) ou déjà dépassé(s) : ' . implode(', ', $clos) . '.' : '');
+                . ($clos ? ' Exercice(s) non imputé(s) car clôturé(s), non défini(s), déjà dépassé(s) ou journal Amortissement clôturé en décembre : ' . implode(', ', $clos) . '.' : '');
         } elseif ($action === 'comptabiliser') {
             if (exerciceClos($pdo, $anneeCourante)) {
                 throw new RuntimeException('L’exercice ' . $anneeCourante . ' est clôturé : aucune dotation ne peut y être passée.');
@@ -374,7 +381,7 @@ try {
         }
         if ($nonImputees) {
             $avertissements[] = 'Dotation(s) non imputée(s) pour ' . implode(', ', $nonImputees)
-                . ' : exercice clôturé, non défini dans « Créer un exercice » ou antérieur à l’exercice en cours (pas d’écriture antidatée).';
+                . ' : exercice clôturé, non défini dans « Créer un exercice », antérieur à l’exercice en cours (pas d’écriture antidatée) ou journal Amortissement clôturé définitivement en décembre.';
         }
     }
     foreach ($pdo->query('SELECT * FROM amortissement_dotations')->fetchAll() as $dotation) {
@@ -497,15 +504,15 @@ foreach ($immobilisations as $immobilisation) {
       </label>
       <label>Compte d’immobilisation
         <input type="text" name="compte_immobilisation" id="compte_immobilisation" list="comptes-immo" inputmode="numeric" pattern="[0-9]{2,12}" required value="<?php echo echapper($saisie['compte_immobilisation']); ?>">
-        <small class="intitule"></small>
+        <small class="amort-intitule"></small>
       </label>
       <label>Compte de dotation (68)
         <input type="text" name="compte_dotation" id="compte_dotation" list="comptes-dotation" inputmode="numeric" pattern="[0-9]{2,12}" required value="<?php echo echapper($saisie['compte_dotation']); ?>">
-        <small class="intitule"></small>
+        <small class="amort-intitule"></small>
       </label>
       <label>Compte d’amortissement (28)
         <input type="text" name="compte_amortissement" id="compte_amortissement" list="comptes-amort" inputmode="numeric" pattern="[0-9]{2,12}" required value="<?php echo echapper($saisie['compte_amortissement']); ?>">
-        <small class="intitule"></small>
+        <small class="amort-intitule"></small>
       </label>
       <button class="bouton" type="submit">Enregistrer et imputer</button>
     </form>
@@ -624,7 +631,7 @@ foreach ($immobilisations as $immobilisation) {
   if (!immo) return;
   function afficher(champ) {
     const v = champ.value.trim();
-    champ.parentNode.querySelector('.intitule').textContent = v === '' ? '' : (libelles[v] || 'Compte inconnu ou non imputable');
+    champ.parentNode.querySelector('.amort-intitule').textContent = v === '' ? '' : (libelles[v] || 'Compte inconnu ou non imputable');
   }
   // Propose les comptes liés : 2441 → amortissement 2844 ; incorporelles (21) → dotation 6812, sinon 6813.
   immo.addEventListener('change', function () {
