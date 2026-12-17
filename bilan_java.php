@@ -49,7 +49,6 @@ $totalHorsBilanDebiteur = 0.0;
 $totalHorsBilanCrediteur = 0.0;
 $resultatExercice = 0.0;
 $erreur = '';
-$avisPeriode = '';
 
 function echapper($valeur)
 {
@@ -81,36 +80,22 @@ try {
         ]
     );
 
-    // Période de l'exercice : celle définie dans « Créer un exercice », sinon l'année civile.
+    // Année affichée par défaut : la dernière année civile qui contient des écritures.
+    if (!isset($_GET['annee'])) {
+        $derniereAnnee = $pdo->query("SELECT MAX(YEAR(date)) FROM comptes_syscohada8
+            WHERE date IS NOT NULL AND compte > 0 AND (COALESCE(debit, 0) <> 0 OR COALESCE(credit, 0) <> 0)")->fetchColumn();
+        if ($derniereAnnee && (int) $derniereAnnee >= 2000 && (int) $derniereAnnee <= 2100) {
+            $anneeSelection = (int) $derniereAnnee;
+        }
+    }
+
+    // Période : l'année civile choisie (du 1er janvier au 31 décembre).
     $debutExercice = sprintf('%04d-01-01', $anneeSelection);
     $finExercice = sprintf('%04d-12-31', $anneeSelection);
     $tableExiste = static fn(string $table) => (int) $pdo->query(
         "SELECT COUNT(*) FROM information_schema.tables
          WHERE table_schema = DATABASE() AND table_name = " . $pdo->quote($table)
     )->fetchColumn() > 0;
-    if ($tableExiste('exercices_periodes')) {
-        $requetePeriode = $pdo->prepare('SELECT date_debut, date_fin FROM exercices_periodes WHERE exercice = :exercice');
-        $requetePeriode->execute([':exercice' => $anneeSelection]);
-        $periode = $requetePeriode->fetch();
-        if ($periode && $periode['date_debut'] && $periode['date_fin']) {
-            $debutExercice = (string) $periode['date_debut'];
-            $finExercice = (string) $periode['date_fin'];
-        } else {
-            // Année non définie : si elle chevauche un exercice défini, on affiche cet exercice.
-            $requeteChevauche = $pdo->prepare('SELECT exercice, date_debut, date_fin FROM exercices_periodes
-                WHERE date_debut <= :fin AND date_fin >= :debut ORDER BY date_debut LIMIT 1');
-            $requeteChevauche->execute([':debut' => $debutExercice, ':fin' => $finExercice]);
-            $chevauche = $requeteChevauche->fetch();
-            if ($chevauche) {
-                $avisPeriode = 'L’année ' . $anneeSelection . ' fait partie de l’exercice ' . (int) $chevauche['exercice']
-                    . ' (du ' . date('d/m/Y', strtotime((string) $chevauche['date_debut'])) . ' au '
-                    . date('d/m/Y', strtotime((string) $chevauche['date_fin'])) . ') : c’est cet exercice qui est affiché.';
-                $anneeSelection = (int) $chevauche['exercice'];
-                $debutExercice = (string) $chevauche['date_debut'];
-                $finExercice = (string) $chevauche['date_fin'];
-            }
-        }
-    }
 
     // Pièces d'à-nouveau et de clôture générées par « Fin d'exercice » : exclues, car elles ne font que reprendre
     // des soldes déjà comptés. Le bilan est ainsi cumulé depuis l'origine et reste juste, clôture faite ou non.
@@ -149,6 +134,7 @@ try {
     $requete->execute([':debut1' => $debutExercice, ':debut2' => $debutExercice, ':fin' => $finExercice]);
 
     $resultatsAnterieurs = 0.0;
+    $groupes = ["actif" => [], "passif" => []];
     foreach ($requete->fetchAll() as $ligne) {
         $compte = trim((string) $ligne['compte']);
         $classe = (int) substr($compte, 0, 1);
@@ -188,21 +174,50 @@ try {
 
         if ($classe === 1) {
             // Capitaux propres et dettes financières : toujours au passif (109 et 129 viennent en moins).
-            $passifs[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => -$solde];
-            $totalPassif += -$solde;
+            $cote = 'passif';
+            $montant = -$solde;
         } elseif ($classe === 2 || $classe === 3
             || str_starts_with($compte, '49') || str_starts_with($compte, '59')) {
             // Immobilisations, stocks, et leurs amortissements ou dépréciations (28, 29, 39, 49, 59) qui viennent
             // en déduction de l'actif.
-            $actifs[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => $solde];
-            $totalActif += $solde;
+            $cote = 'actif';
+            $montant = $solde;
         } elseif ($solde > 0) {
             // Tiers et trésorerie : côté selon le sens du solde de chaque compte (client créditeur au passif, etc.).
-            $actifs[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => $solde];
-            $totalActif += $solde;
+            $cote = 'actif';
+            $montant = $solde;
         } else {
-            $passifs[] = ['compte' => $compte, 'intitule' => $intitule, 'solde' => -$solde];
-            $totalPassif += -$solde;
+            $cote = 'passif';
+            $montant = -$solde;
+        }
+
+        // Regroupement par compte à 3 chiffres, séparément à l'actif et au passif : aucune compensation entre
+        // un compte débiteur et un compte créditeur.
+        $racine = substr($compte, 0, 3);
+        if (!isset($groupes[$cote][$racine])) {
+            $groupes[$cote][$racine] = [
+                'compte' => $racine,
+                'intitule' => $plan[$racine] ?? $intitule,
+                'solde' => 0.0,
+            ];
+        }
+        $groupes[$cote][$racine]['solde'] += $montant;
+    }
+
+    foreach (['actif', 'passif'] as $cote) {
+        $lignesCote = $groupes[$cote];
+        ksort($lignesCote, SORT_STRING);
+        foreach ($lignesCote as $element) {
+            if (abs($element['solde']) < 0.005) {
+                continue;
+            }
+            if ($cote === 'actif') {
+                $actifs[] = $element;
+                $totalActif += $element['solde'];
+            } else {
+                $passifs[] = $element;
+                $totalPassif += $element['solde'];
+            }
         }
     }
 
@@ -359,8 +374,7 @@ $nombreLignes = max(count($actifs), count($passifs));
     <div class="page">
         <div class="carte">
             <h1>Bilan comptable</h1>
-            <p class="description">Affichage du bilan par exercice. Soldes cumulés de chaque compte jusqu’à la fin de l’exercice (à-nouveaux de clôture non comptés deux fois) ; chaque compte de tiers ou de trésorerie est placé à l’actif ou au passif selon le sens de son solde.</p>
-            <?php if ($avisPeriode !== ''): ?><p class="description" style="color:#9a5b00;font-weight:bold;"><?php echo echapper($avisPeriode); ?></p><?php endif; ?>
+            <p class="description">Affichage du bilan par exercice.</p>
 
             <form class="controles" method="get" action="bilan_java.php">
                 <label>
