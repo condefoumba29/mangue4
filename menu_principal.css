@@ -351,3 +351,152 @@ body .document1 > .journal-year-filter {
         margin: 12px 8px !important;
     }
 }
+
+/* ================= Barre latérale de raccourcis (toutes les pages) ================= */
+.barre-laterale {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 0 18px;
+    box-sizing: border-box;
+    background: #686868; /* même couleur que le bandeau des titres */
+    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.15);
+    z-index: 900;
+}
+
+/* Toutes les pages : le contenu (menu compris) laisse la place à la barre. */
+body.avec-barre-laterale {
+    padding-left: 64px;
+    box-sizing: border-box;
+}
+
+/* Anciennes pages : leur ancienne barre d'icônes est remplacée par la barre commune. */
+body.avec-barre-laterale .java3 > .java4 {
+    display: none !important;
+}
+
+/* Téléphone : pas de barre, le bouton « Menu » suffit. */
+@media (max-width: 760px) {
+    .barre-laterale {
+        display: none;
+    }
+
+    body.avec-barre-laterale {
+        padding-left: 0;
+    }
+}
+
+.barre-laterale .barre-logo {
+    display: block;
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    box-shadow: 0 3px 10px rgba(217, 105, 11, 0.45);
+    transition: transform 0.15s ease;
+}
+
+.barre-laterale .barre-logo svg {
+    width: 42px;
+    height: 42px;
+    display: block;
+}
+
+.barre-laterale .barre-logo:hover {
+    transform: scale(1.06);
+}
+
+.barre-laterale .barre-separateur {
+    width: 30px;
+    height: 1px;
+    margin: 8px 0 4px;
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.barre-laterale .barre-lien {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    color: #ececec;
+    text-decoration: none;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.barre-laterale .barre-lien svg {
+    width: 23px;
+    height: 23px;
+}
+
+.barre-laterale .barre-lien:hover,
+.barre-laterale .barre-lien:focus-visible {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    outline: none;
+}
+
+.barre-laterale .barre-lien.actif {
+    background: #f28c1b;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(242, 140, 27, 0.45);
+}
+
+.barre-laterale .barre-lien.actif::before {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 10px;
+    bottom: 10px;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: #f28c1b;
+}
+
+/* Bulle d'aide au survol : nom de la page. */
+.barre-laterale [data-titre]::after {
+    content: attr(data-titre);
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 50%;
+    transform: translate(-4px, -50%);
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: #2b2f33;
+    color: #ffffff;
+    font: 600 13px Arial, sans-serif;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.barre-laterale .barre-logo {
+    position: relative;
+}
+
+.barre-laterale [data-titre]:hover::after,
+.barre-laterale [data-titre]:focus-visible::after {
+    opacity: 1;
+    transform: translate(0, -50%);
+}
+
+/* La barre de menu et le bandeau du titre gardent toute la largeur, au-dessus de la barre latérale. */
+body.avec-barre-laterale .pleine-largeur {
+    margin-left: -64px;
+    width: auto !important;
+}
+
+@media (max-width: 760px) {
+    body.avec-barre-laterale .pleine-largeur {
+        margin-left: 0;
+    }
+}
