@@ -870,7 +870,8 @@ function champsCachesFacturation(string $jeton): string
         .fac-message.error { background: #fdecec; border-color: #e0b4b4; color: #8a1c1c; }
         .fac-message.info { background: #eaf3fb; border-color: #c5dced; color: #3c5267; }
         table.fac-table, table.fac-lignes { width: 100%; border-collapse: collapse; }
-        .fac-table th, .fac-table td, .fac-lignes th, .fac-lignes td { border: 1px solid #d9d9d9; padding: 6px 8px; font-size: 12px; text-align: left; }
+        .fac-table th, .fac-table td, .fac-lignes th, .fac-lignes td { border: 1px solid #d9d9d9; padding: 7px 9px; font-size: 14px; text-align: left; }
+        .fac-table th, .fac-table td { padding: 11px 10px; }
         .fac-table th, .fac-lignes th { background: #fde6cc; text-align: center; }
         .fac-table td.nombre, .fac-lignes td.nombre { text-align: right; white-space: nowrap; }
         .fac-table tr.total td { background: #f0f0f0; font-weight: bold; }

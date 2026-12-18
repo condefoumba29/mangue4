@@ -19,7 +19,7 @@ if (strlen($terme) < 2) {
 }
 
 try {
-    $pdo = new PDO(
+    $pdo = new PdoAudite(
         'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8mb4',
         BDD_UTILISATEUR,
         BDD_MOT_DE_PASSE,

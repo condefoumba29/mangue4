@@ -90,7 +90,7 @@ $vueGrandLivre = ($_GET['vue'] ?? 'collective') === 'detaillee' ? 'detaillee' : 
              }
              $date = $anneeSelectionnee;
 
-$mangue6 = new PDO('mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
+$mangue6 = new PdoAudite('mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
 $mangue8 = $mangue6->prepare("SELECT date, annee, compte, intitule_compte, type_journal, piece, libelle_piece,
         COALESCE(debit, 0) AS debit, COALESCE(credit, 0) AS credit
     FROM comptes_syscohada8

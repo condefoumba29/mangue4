@@ -101,7 +101,7 @@ Journal des achats
 
 <?php 
 
-$mangue6= new PDO ( 'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
+$mangue6= new PdoAudite( 'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
 $mangue8= $mangue6->prepare ("SELECT *, MONTH(date) AS date_journal FROM comptes_syscohada8 WHERE id IN (SELECT MIN(id) FROM comptes_syscohada8 WHERE type_journal = :type_journal GROUP BY MONTH(date)) ORDER BY id");
 
  $mangue8->execute([':type_journal'=>"Achats"]);

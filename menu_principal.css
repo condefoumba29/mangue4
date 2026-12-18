@@ -500,3 +500,111 @@ body.avec-barre-laterale .pleine-largeur {
         margin-left: 0;
     }
 }
+
+/* Bouton « Exporter en CSV » au-dessus des tableaux d'états (export_tableaux.js). */
+.export-csv-barre {
+    display: flex;
+    justify-content: flex-end;
+    margin: 6px 0 8px;
+}
+
+.export-csv-bouton {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 5px 12px;
+    border: 1px solid #b9b9b9;
+    border-radius: 4px;
+    background: #fff;
+    color: #333;
+    font: 600 13px Arial, sans-serif;
+    cursor: pointer;
+}
+
+.export-csv-bouton svg {
+    width: 16px;
+    height: 16px;
+}
+
+.export-csv-bouton:hover,
+.export-csv-bouton:focus-visible {
+    border-color: #f28c1b;
+    color: #a14d00;
+    outline: none;
+}
+
+/* Tableau seul dans son cadre : bouton au-dessus du cadre, cadre à la largeur du tableau, centré. */
+.export-csv-groupe {
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: calc(100% - 40px);
+    margin: 18px auto 28px;
+}
+
+.export-csv-groupe > .export-csv-barre {
+    margin: 0 0 10px;
+}
+
+body .export-csv-groupe > .export-csv-carte {
+    width: auto !important;
+    max-width: 100%;
+    margin: 0 !important;
+    overflow-x: auto;
+}
+
+.export-csv-groupe > .export-csv-carte > table {
+    width: auto;
+    min-width: 100%;
+}
+
+/* Petits tableaux (tri par type…) : largeur confortable au lieu d'un petit carré ;
+   grands tableaux : contenus dans l'écran, les textes longs passent à la ligne. */
+.export-csv-groupe {
+    min-width: min(960px, calc(100% - 40px));
+}
+
+.export-csv-groupe > .export-csv-carte {
+    min-width: 100%;
+}
+
+.export-csv-groupe > .export-csv-carte th,
+.export-csv-groupe > .export-csv-carte td {
+    padding: 8px 12px;
+    white-space: normal;
+    vertical-align: middle;
+}
+
+.export-csv-groupe > .export-csv-carte td.export-csv-insecable {
+    white-space: nowrap;
+}
+
+/* Bouton rangé dans la barre de filtre, à côté de « Afficher ». */
+.export-csv-barre.dans-filtre {
+    display: inline-flex;
+    margin: 0 0 0 10px;
+    vertical-align: middle;
+    align-self: auto;
+}
+
+.export-csv-barre .export-csv-bouton {
+    min-height: 32px;
+    padding: 5px 12px;
+    border: 1px solid #b9b9b9;
+    border-radius: 4px;
+    background: #fff;
+    color: #333;
+    font: 600 13px Arial, sans-serif;
+}
+
+.export-csv-barre .export-csv-bouton:hover,
+.export-csv-barre .export-csv-bouton:focus-visible {
+    border-color: #f28c1b;
+    color: #a14d00;
+}
+
+@media print {
+    .export-csv-barre {
+        display: none !important;
+    }
+}

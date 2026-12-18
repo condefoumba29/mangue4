@@ -11,7 +11,7 @@ if ($anneeSelectionnee < 2000 || $anneeSelectionnee > 2100) {
 // compte collectif (411, 401...). Vue "detaillee" : chaque compte apparaît tel quel.
 $vue = ($_GET['vue'] ?? 'collective') === 'detaillee' ? 'detaillee' : 'collective';
 
-$mangue6 = new PDO(
+$mangue6 = new PdoAudite(
     'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8',
     BDD_UTILISATEUR,
     BDD_MOT_DE_PASSE,

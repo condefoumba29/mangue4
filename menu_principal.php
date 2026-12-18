@@ -147,3 +147,4 @@ document.addEventListener('DOMContentLoaded', function () {
     window.addEventListener('load', placerBarre);
 });
 </script>
+<script src="export_tableaux.js?v=<?= filemtime(__DIR__ . '/export_tableaux.js') ?>" data-jeton="<?= htmlspecialchars((string) ($_SESSION['csrf_auth'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"></script>

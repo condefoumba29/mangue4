@@ -20,7 +20,7 @@ if (!isset($_SESSION['csrf_auth'])) {
 }
 
 try {
-    $pdo = new PDO(
+    $pdo = new PdoAudite(
         'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8mb4',
         BDD_UTILISATEUR,
         BDD_MOT_DE_PASSE,
@@ -94,6 +94,7 @@ try {
             $_SESSION['utilisateur_id'] = (int) $pdo->lastInsertId();
             $_SESSION['utilisateur_nom'] = $nom;
             $_SESSION['csrf_auth'] = bin2hex(random_bytes(32));
+            auditerEvenement($pdo, 'INSCRIPTION', 'Création du compte ' . $email . ' par inscription');
             header('Location: tableau.php');
             exit;
         }
@@ -114,6 +115,7 @@ try {
             foreach ($identifiantsLimite as $scope => $scopeHash) {
                 $compterTentatives->execute([':scope' => $scope, ':scope_hash' => $scopeHash]);
                 if ((int) $compterTentatives->fetchColumn() >= 8) {
+                    auditerEvenement($pdo, 'CONNEXION_BLOQUEE', 'Connexion refusée (trop de tentatives) pour ' . $email);
                     throw new RuntimeException('Trop de tentatives. Attendez 15 minutes avant de réessayer.');
                 }
             }
@@ -123,6 +125,7 @@ try {
                 $tentatives = ['count' => 0, 'debut' => time()];
             }
             if ((int) $tentatives['count'] >= 8) {
+                auditerEvenement($pdo, 'CONNEXION_BLOQUEE', 'Connexion refusée (trop de tentatives) pour ' . $email);
                 throw new RuntimeException('Trop de tentatives. Attendez 15 minutes avant de réessayer.');
             }
 
@@ -138,6 +141,7 @@ try {
                 }
                 $tentatives['count'] = (int) $tentatives['count'] + 1;
                 $_SESSION['tentatives_connexion'] = $tentatives;
+                auditerEvenement($pdo, 'CONNEXION_ECHEC', 'Échec de connexion pour ' . $email . ($utilisateur ? ' (mot de passe incorrect)' : ' (compte inconnu)'));
                 throw new RuntimeException('Adresse e-mail ou mot de passe incorrect.');
             }
 
@@ -156,6 +160,7 @@ try {
             $_SESSION['utilisateur_id'] = (int) $utilisateur['id'];
             $_SESSION['utilisateur_nom'] = (string) $utilisateur['nom'];
             $_SESSION['csrf_auth'] = bin2hex(random_bytes(32));
+            auditerEvenement($pdo, 'CONNEXION', 'Connexion réussie (' . $email . ')');
             header('Location: tableau.php');
             exit;
         }

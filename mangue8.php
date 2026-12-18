@@ -87,7 +87,7 @@ Journal des achats
 
  <?php 
 
-$mangue6= new PDO ( 'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
+$mangue6= new PdoAudite( 'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
 $course1= $mangue6->prepare ("SELECT * from comptes_syscohada8 where (piece= :piece)  ");
 
  $course1->execute([':piece'=>(int) ($_GET['piece'] ?? 0)]);

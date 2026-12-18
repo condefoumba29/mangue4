@@ -58,8 +58,63 @@ function exerciceClos(PDO $pdo, int $annee): bool
     return $cache[$annee];
 }
 
-// Plan linéaire au prorata des jours, en montants entiers : la dernière annuité absorbe les arrondis,
-// de sorte que le total des dotations est exactement égal à la base amortissable.
+// Exercices comptables (« Créer un exercice »), chargés une fois la base ouverte.
+$GLOBALS['amortExercices'] = [];
+
+// Périodes d'exercice couvrant [$debut, $finExclusive[ : les exercices définis ; avant le premier,
+// des années civiles (numérotées à rebours) ; après le dernier, des périodes de 12 mois.
+// Sans exercice défini : années civiles. Chaque période : [numero, debut, finExclusive].
+function periodesExercices(DateTimeImmutable $debut, DateTimeImmutable $finExclusive): array
+{
+    $definis = $GLOBALS['amortExercices'] ?? [];
+    $periodes = [];
+    if (!$definis) {
+        for ($annee = (int) $debut->format('Y'); $annee <= (int) $finExclusive->modify('-1 day')->format('Y'); $annee++) {
+            $periodes[] = [$annee, new DateTimeImmutable($annee . '-01-01'), new DateTimeImmutable(($annee + 1) . '-01-01')];
+        }
+        return $periodes;
+    }
+    $premier = $definis[0];
+    $premierDebut = new DateTimeImmutable($premier['date_debut']);
+    // Avant le premier exercice défini : années civiles, la dernière s'arrêtant la veille du premier exercice.
+    $avant = [];
+    $borne = $premierDebut;
+    $numero = (int) $premier['exercice'];
+    while ($borne > $debut) {
+        $numero--;
+        $debutCivil = new DateTimeImmutable($borne->modify('-1 day')->format('Y') . '-01-01');
+        $avant[] = [$numero, $debutCivil, $borne];
+        $borne = $debutCivil;
+    }
+    $periodes = array_reverse($avant);
+    foreach ($definis as $exercice) {
+        $periodes[] = [(int) $exercice['exercice'], new DateTimeImmutable($exercice['date_debut']), (new DateTimeImmutable($exercice['date_fin']))->modify('+1 day')];
+    }
+    // Après le dernier exercice défini : périodes de 12 mois.
+    [$numero, , $borne] = end($periodes);
+    while ($borne < $finExclusive) {
+        $numero++;
+        $periodes[] = [$numero, $borne, $borne->modify('+1 year')];
+        $borne = $borne->modify('+1 year');
+    }
+    return $periodes;
+}
+
+// Période (dates) d'un exercice donné par son numéro, ou null.
+function periodeExerciceAmort(int $numero): ?array
+{
+    $debut = new DateTimeImmutable(max(1901, $numero - 3) . '-01-01');
+    foreach (periodesExercices($debut, new DateTimeImmutable(($numero + 3) . '-01-01')) as [$n, $d, $f]) {
+        if ($n === $numero) {
+            return ['debut' => $d->format('Y-m-d'), 'fin' => $f->modify('-1 day')->format('Y-m-d')];
+        }
+    }
+    return null;
+}
+
+// Plan linéaire au prorata des jours, par exercice comptable, en montants entiers : la dernière dotation
+// absorbe les arrondis, de sorte que le total des dotations est exactement égal à la base amortissable.
+// Chaque dotation est passée à la date de fin de son exercice.
 function calculerPlanAmortissement(array $immobilisation): array
 {
     $dateDebut = new DateTimeImmutable((string) $immobilisation['date_mise_service']);
@@ -67,27 +122,29 @@ function calculerPlanAmortissement(array $immobilisation): array
     $dateFinExclusive = $dateDebut->modify('+' . $duree . ' years');
     $origine = (int) round((float) $immobilisation['valeur_origine']);
     $base = $origine - (int) round((float) $immobilisation['valeur_residuelle']);
-    $annuitePleine = $base / $duree;
-    $cumul = 0;
-    $plan = [];
-    $derniereAnnee = (int) $dateFinExclusive->modify('-1 day')->format('Y');
-    for ($annee = (int) $dateDebut->format('Y'); $annee <= $derniereAnnee; $annee++) {
-        $debutAnnee = new DateTimeImmutable($annee . '-01-01');
-        $finAnneeExclusive = $debutAnnee->modify('+1 year');
-        $debut = $dateDebut > $debutAnnee ? $dateDebut : $debutAnnee;
-        $finExclusive = $dateFinExclusive < $finAnneeExclusive ? $dateFinExclusive : $finAnneeExclusive;
+    $joursTotal = max(1, (int) $dateDebut->diff($dateFinExclusive)->days);
+    $lignes = [];
+    foreach (periodesExercices($dateDebut, $dateFinExclusive) as [$numero, $debutPeriode, $finPeriodeExclusive]) {
+        $debut = $dateDebut > $debutPeriode ? $dateDebut : $debutPeriode;
+        $finExclusive = $dateFinExclusive < $finPeriodeExclusive ? $dateFinExclusive : $finPeriodeExclusive;
         if ($debut >= $finExclusive) {
             continue;
         }
+        $lignes[] = [$numero, $debut, $finExclusive, $debutPeriode, $finPeriodeExclusive];
+    }
+    $cumul = 0;
+    $plan = [];
+    foreach ($lignes as $index => [$numero, $debut, $finExclusive, $debutPeriode, $finPeriodeExclusive]) {
         $jours = (int) $debut->diff($finExclusive)->days;
-        $joursAnnee = (int) $debutAnnee->diff($finAnneeExclusive)->days;
-        $dotation = $annee === $derniereAnnee ? $base - $cumul : (int) round($annuitePleine * $jours / $joursAnnee);
+        $dotation = $index === count($lignes) - 1 ? $base - $cumul : (int) round($base * $jours / $joursTotal);
         $dotation = max(0, min($dotation, $base - $cumul));
         $cumul += $dotation;
-        $plan[$annee] = [
-            'annee' => $annee,
+        $plan[$numero] = [
+            'annee' => $numero,
             'debut' => $debut->format('d/m/Y'),
             'fin' => $finExclusive->modify('-1 day')->format('d/m/Y'),
+            'date_debut_exercice' => $debutPeriode->format('Y-m-d'),
+            'date_fin_exercice' => $finPeriodeExclusive->modify('-1 day')->format('Y-m-d'),
             'jours' => $jours,
             'dotation' => $dotation,
             'cumule' => $cumul,
@@ -98,14 +155,14 @@ function calculerPlanAmortissement(array $immobilisation): array
 }
 
 // Passe la dotation d'un exercice pour une immobilisation (dans une transaction ouverte). Renvoie le n° de pièce.
-function comptabiliserDotation(PDO $pdo, array $immobilisation, int $annee, int $dotation, array $libelles): int
+function comptabiliserDotation(PDO $pdo, array $immobilisation, int $annee, int $dotation, array $libelles, string $date): int
 {
+    // Passée à la date de fin de l'exercice ($date).
     $piece = prochainNumeroPiece($pdo);
-    $date = sprintf('%04d-12-31', $annee);
-    $libelle = mb_substr('Dotation amortissement ' . $annee . ' — ' . $immobilisation['designation'], 0, 255);
+    $libelle = mb_substr('Dotation amortissement exercice ' . $annee . ' — ' . $immobilisation['designation'], 0, 255);
     $insertion = $pdo->prepare("INSERT INTO comptes_syscohada8
         (date, compte, libelle_piece, piece, intitule_compte, debit, credit, type_journal, code_journal, annee, mois)
-        VALUES (:date, :compte, :libelle, :piece, :intitule, :debit, :credit, 'Amortissement', 'OD', :annee, 12)");
+        VALUES (:date, :compte, :libelle, :piece, :intitule, :debit, :credit, 'Amortissement', 'OD', :annee, :mois)");
     foreach ([[$immobilisation['compte_dotation'], $dotation, 0], [$immobilisation['compte_amortissement'], 0, $dotation]] as [$compte, $debit, $credit]) {
         $insertion->execute([
             ':date' => $date,
@@ -115,7 +172,8 @@ function comptabiliserDotation(PDO $pdo, array $immobilisation, int $annee, int 
             ':intitule' => mb_substr((string) ($libelles[$compte] ?? ('Compte ' . $compte)), 0, 255),
             ':debit' => $debit,
             ':credit' => $credit,
-            ':annee' => $annee,
+            ':annee' => (int) substr($date, 0, 4),
+            ':mois' => (int) substr($date, 5, 2),
         ]);
     }
     $pdo->prepare("INSERT INTO amortissement_dotations (immobilisation_id, exercice, montant, piece, statut)
@@ -125,8 +183,9 @@ function comptabiliserDotation(PDO $pdo, array $immobilisation, int $annee, int 
     return $piece;
 }
 
-// Imputation automatique : toutes les dotations dues jusqu'à $jusqua (exercices non clôturés, ni annulées à la main).
-function imputerDotationsDues(PDO $pdo, array $immobilisations, int $jusqua, array $libelles, ?int $seulement = null): array
+// Imputation automatique : dotations des exercices commencés (en cours ou écoulés), non clôturés et non
+// annulées à la main ; avec $seulement, uniquement celle de cet exercice.
+function imputerDotationsDues(PDO $pdo, array $immobilisations, array $libelles, ?int $seulement = null): array
 {
     $suivi = [];
     foreach ($pdo->query('SELECT immobilisation_id, exercice, statut FROM amortissement_dotations')->fetchAll() as $ligne) {
@@ -137,7 +196,7 @@ function imputerDotationsDues(PDO $pdo, array $immobilisations, int $jusqua, arr
     $autorisee = [];
     foreach ($immobilisations as $immobilisation) {
         foreach (calculerPlanAmortissement($immobilisation) as $annee => $ligne) {
-            if ($annee > $jusqua || ($seulement !== null && $annee !== $seulement) || $ligne['dotation'] <= 0) {
+            if ($ligne['dotation'] <= 0 || ($seulement !== null ? $annee !== $seulement : $ligne['date_debut_exercice'] > date('Y-m-d'))) {
                 continue;
             }
             $statut = $suivi[(int) $immobilisation['id']][$annee] ?? null;
@@ -148,14 +207,14 @@ function imputerDotationsDues(PDO $pdo, array $immobilisations, int $jusqua, arr
             // Journal Amortissement clôturé totalement pour décembre : la dotation ne peut plus y être passée.
             if (!isset($autorisee[$annee])) {
                 $autorisee[$annee] = !exerciceClos($pdo, $annee)
-                    && controlerDateInventaire($pdo, sprintf('%04d-12-31', $annee)) === null
-                    && refusAjoutJournal($pdo, 'Amortissement', sprintf('%04d-12-31', $annee)) === '';
+                    && controlerDateInventaire($pdo, $ligne['date_fin_exercice']) === null
+                    && refusAjoutJournal($pdo, 'Amortissement', $ligne['date_fin_exercice']) === '';
             }
             if (!$autorisee[$annee]) {
                 $closIgnores[$annee] = true;
                 continue;
             }
-            comptabiliserDotation($pdo, $immobilisation, $annee, (int) $ligne['dotation'], $libelles);
+            comptabiliserDotation($pdo, $immobilisation, $annee, (int) $ligne['dotation'], $libelles, $ligne['date_fin_exercice']);
             $passees++;
         }
     }
@@ -176,7 +235,7 @@ function supprimerDotation(PDO $pdo, array $dotation): void
 }
 
 try {
-    $pdo = new PDO('mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8mb4', BDD_UTILISATEUR, BDD_MOT_DE_PASSE, [
+    $pdo = new PdoAudite('mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8mb4', BDD_UTILISATEUR, BDD_MOT_DE_PASSE, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
@@ -219,6 +278,16 @@ try {
     $libelles = array_column($comptes, 'libelle', 'code');
     $chargerImmobilisations = static fn() => $pdo->query('SELECT * FROM immobilisations ORDER BY date_mise_service DESC, id DESC')->fetchAll();
     $immobilisations = $chargerImmobilisations();
+
+    // Exercices définis : les dotations suivent leurs périodes ; par défaut, l'exercice qui contient aujourd'hui.
+    $GLOBALS['amortExercices'] = exercicesDefinis($pdo);
+    if ($exerciceDemande === '') {
+        foreach ($GLOBALS['amortExercices'] as $exerciceDefini) {
+            if (date('Y-m-d') >= $exerciceDefini['date_debut'] && date('Y-m-d') <= $exerciceDefini['date_fin']) {
+                $anneeCourante = (int) $exerciceDefini['exercice'];
+            }
+        }
+    }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $csrf = $_POST['csrf_token'] ?? '';
@@ -280,7 +349,7 @@ try {
                 $id = (int) $pdo->lastInsertId();
                 $stmt = $pdo->prepare('SELECT * FROM immobilisations WHERE id = :id');
                 $stmt->execute([':id' => $id]);
-                [$passees, $clos] = imputerDotationsDues($pdo, [$stmt->fetch()], (int) date('Y'), $libelles);
+                [$passees, $clos] = imputerDotationsDues($pdo, [$stmt->fetch()], $libelles);
                 $pdo->commit();
             } catch (Throwable $exception) {
                 if ($pdo->inTransaction()) {
@@ -289,20 +358,21 @@ try {
                 throw $exception;
             }
             $message = 'Immobilisation « ' . $saisie['designation'] . ' » enregistrée. '
-                . ($passees > 0 ? $passees . ' dotation(s) imputée(s) automatiquement jusqu’en ' . date('Y') . '.' : 'Aucune dotation due pour l’instant.')
+                . ($passees > 0 ? $passees . ' dotation(s) imputée(s) automatiquement jusqu’à l’exercice en cours.' : 'Aucune dotation due pour l’instant.')
                 . ($clos ? ' Exercice(s) non imputé(s) car clôturé(s), non défini(s), déjà dépassé(s) ou journal Amortissement clôturé en décembre : ' . implode(', ', $clos) . '.' : '');
         } elseif ($action === 'comptabiliser') {
             if (exerciceClos($pdo, $anneeCourante)) {
                 throw new RuntimeException('L’exercice ' . $anneeCourante . ' est clôturé : aucune dotation ne peut y être passée.');
             }
-            $erreurDate = controlerDateInventaire($pdo, sprintf('%04d-12-31', $anneeCourante));
+            $periodeAffichee = periodeExerciceAmort($anneeCourante);
+            $erreurDate = $periodeAffichee === null ? 'exercice inconnu.' : controlerDateInventaire($pdo, $periodeAffichee['fin']);
             if ($erreurDate !== null) {
                 throw new RuntimeException('Dotations ' . $anneeCourante . ' : ' . $erreurDate);
             }
             assurerCompteurPieces($pdo);
             $pdo->beginTransaction();
             try {
-                [$passees] = imputerDotationsDues($pdo, $immobilisations, $anneeCourante, $libelles, $anneeCourante);
+                [$passees] = imputerDotationsDues($pdo, $immobilisations, $libelles, $anneeCourante);
                 $pdo->commit();
             } catch (Throwable $exception) {
                 if ($pdo->inTransaction()) {
@@ -368,7 +438,7 @@ try {
         assurerCompteurPieces($pdo);
         $pdo->beginTransaction();
         try {
-            [$passees, $nonImputees] = imputerDotationsDues($pdo, $immobilisations, (int) date('Y'), $libelles);
+            [$passees, $nonImputees] = imputerDotationsDues($pdo, $immobilisations, $libelles);
             $pdo->commit();
         } catch (Throwable $exception) {
             if ($pdo->inTransaction()) {
@@ -479,7 +549,7 @@ foreach ($immobilisations as $immobilisation) {
 <main class="amort-wrap">
   <section class="amort-card">
     <h1>Enregistrer une immobilisation</h1>
-    <p>Le plan est calculé en linéaire, au prorata des jours la première et la dernière année. Les dotations sont imputées automatiquement au 31 décembre de chaque exercice (journal OD : débit 68 / crédit 28) dès l’enregistrement pour les exercices écoulés et l’exercice en cours, puis chaque nouvel exercice à l’ouverture de cette page. L’acquisition elle-même (débit 2 / crédit fournisseur ou banque) se saisit dans « Saisir une pièce ».</p>
+    <p>Le plan est calculé en linéaire, par exercice comptable (« Créer un exercice »), au prorata des jours. Les dotations sont imputées automatiquement à la date de fin de chaque exercice (journal OD : débit 68 / crédit 28) dès l’enregistrement pour les exercices écoulés et l’exercice en cours, puis chaque nouvel exercice à l’ouverture de cette page. L’acquisition elle-même (débit 2 / crédit fournisseur ou banque) se saisit dans « Saisir une pièce ».</p>
     <?php if ($succes !== ''): ?><div class="notice" role="status"><?php echo echapper($succes); ?></div><?php endif; ?>
     <?php if ($erreur !== ''): ?><div class="notice error" role="alert"><?php echo echapper($erreur); ?></div><?php endif; ?>
     <?php foreach ($avertissements as $avertissement): ?><div class="notice warn"><?php echo echapper($avertissement); ?></div><?php endforeach; ?>
@@ -608,7 +678,7 @@ foreach ($immobilisations as $immobilisation) {
                   <?php if (($suivi['statut'] ?? '') === 'comptabilisee'): ?><span class="statut ok">Pièce <?php echo (int) $suivi['piece']; ?></span>
                   <?php elseif (($suivi['statut'] ?? '') === 'annulee'): ?><span class="statut annulee">Annulée</span>
                   <?php elseif ($pdo instanceof PDO && exerciceClos($pdo, $annee)): ?><span class="statut clos">Exercice clôturé</span>
-                  <?php elseif ($annee > (int) date('Y')): ?><span class="statut attente">Prévue</span>
+                  <?php elseif ($ligne['date_debut_exercice'] > date('Y-m-d')): ?><span class="statut attente">Prévue</span>
                   <?php else: ?><span class="statut attente">À comptabiliser</span><?php endif; ?>
                 </td>
               </tr>

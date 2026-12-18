@@ -9,7 +9,7 @@ $success = (string) ($_SESSION['sous_comptes_success'] ?? '');
 unset($_SESSION['sous_comptes_erreur'], $_SESSION['sous_comptes_success']);
 
 try {
-    $pdo = new PDO(
+    $pdo = new PdoAudite(
         'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8',
         BDD_UTILISATEUR,
         BDD_MOT_DE_PASSE,

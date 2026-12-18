@@ -26,3 +26,6 @@ if (!defined('BDD_HOTE')) {
     define('BDD_MOT_DE_PASSE', is_string($bddMotDePasse) ? $bddMotDePasse : '');
     unset($bddVariable, $bddMotDePasse);
 }
+
+// Journal d’audit : identité transmise à la base et déclencheurs de traçabilité.
+require_once __DIR__ . '/audit.php';

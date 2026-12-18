@@ -100,7 +100,7 @@ if ($anneeSelection < 2000 || $anneeSelection > 2100) {
  
  <?php 
 
-$mangue6= new PDO ( 'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
+$mangue6= new PdoAudite( 'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
 $mangue8= $mangue6->prepare (
     "SELECT DISTINCT type_journal
      FROM comptes_syscohada8

@@ -111,7 +111,7 @@ Journal des achats
  
  
  <?php 
-$mangue6= new PDO(
+$mangue6= new PdoAudite(
     'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8',
     BDD_UTILISATEUR,
     BDD_MOT_DE_PASSE,

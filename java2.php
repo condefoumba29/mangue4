@@ -4,7 +4,7 @@
 <?php
 $sessionTierJava = trim((string) ($_SESSION['tiers_java'] ?? ''));
 $sessionTierIntitule = trim((string) ($_SESSION['intitule_compte'] ?? ''));
-$pdoSaisie = new PDO(
+$pdoSaisie = new PdoAudite(
     'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8',
     BDD_UTILISATEUR,
     BDD_MOT_DE_PASSE,

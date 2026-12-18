@@ -89,7 +89,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
  
  <?php 
 
-$mangue6= new PDO ( 'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
+$mangue6= new PdoAudite( 'mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
 $mangue8= $mangue6->prepare ("SELECT * FROM comptes_syscohada8 WHERE id IN (SELECT MIN(id) FROM comptes_syscohada8 GROUP BY type_journal) ORDER BY id");
 
  $mangue8->execute();

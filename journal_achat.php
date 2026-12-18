@@ -30,7 +30,7 @@ if (!hash_equals($signatureAttendue, $signature) || time() > (int) $expires) {
     http_response_code(403);
     exit('Accès refusé : lien invalide ou expiré !');
 }
-$pdo = new PDO('mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
+$pdo = new PdoAudite('mysql:host=' . BDD_HOTE . ';dbname=' . BDD_NOM . ';charset=utf8', BDD_UTILISATEUR, BDD_MOT_DE_PASSE);
 $requeteEcritures = $pdo->prepare(
     "SELECT date, piece, compte, intitule_compte, libelle_piece,
             COALESCE(debit, 0) AS debit, COALESCE(credit, 0) AS credit
