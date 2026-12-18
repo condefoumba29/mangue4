@@ -149,10 +149,12 @@ $csrf = $_SESSION['csrf_auth'] ?? '';
         .topbar { min-height:66px; display:flex; align-items:center; justify-content:space-between; gap:18px; padding:12px clamp(16px,3vw,38px); background:#fff; border-bottom:1px solid var(--bord); }
         .brand { display:flex; align-items:center; gap:12px; font-weight:700; text-decoration:none; }
         .brand-icon { width:38px; height:38px; display:grid; place-items:center; border-radius:9px; background:var(--fonce); color:#fff; font-size:19px; }
-        .top-actions { display:flex; align-items:center; gap:14px; }
+        .top-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:10px 14px; }
         .user-name { color:#555; font-size:14px; }
         .logout { min-height:36px; padding:7px 12px; border:1px solid #c8c8c8; border-radius:6px; background:#fff; color:#333; font:inherit; cursor:pointer; }
         .logout:hover { background:#eee; }
+        .logout-danger { display:inline-flex; align-items:center; border-color:#d9a7a7; color:#8a1f1f; text-decoration:none; }
+        .logout-danger:hover { background:#f7eaea; }
         .layout { width:min(1440px,100%); margin:auto; padding:25px clamp(14px,3vw,38px) 42px; }
         .welcome { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:21px; }
         .welcome h1 { margin:0 0 6px; font-size:clamp(25px,3vw,34px); letter-spacing:-.5px; }
@@ -238,6 +240,7 @@ $csrf = $_SESSION['csrf_auth'] ?? '';
             <input type="hidden" name="csrf_token" value="<?php echo echapperTableau($csrf); ?>">
             <button class="logout" type="submit">Se déconnecter</button>
         </form>
+        <a class="logout logout-danger" href="supprimer_compte.php">Supprimer mon compte</a>
     </div>
 </header>
 <main class="layout">

@@ -218,6 +218,7 @@ function echapperAuth($valeur): string
         .session-actions { display: flex; flex-wrap: wrap; gap: 10px; }
         .session-actions a, .session-actions button { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 8px 13px; border: 1px solid #555; border-radius: 5px; background: #686868; color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
         .session-actions .secondary { border-color: #aaa; background: #fff; color: #333; }
+        .session-actions .danger-link { border-color: #d9a7a7; color: #8a1f1f; }
         .fine-print { margin: 18px 0 0; color: #777; font-size: 12px; line-height: 1.5; }
         [hidden] { display: none !important; }
         @media (max-width: 720px) {
@@ -248,6 +249,8 @@ function echapperAuth($valeur): string
             <p class="message" role="status">Connectez-vous pour accéder aux pages de l’application.</p>
         <?php elseif (isset($_GET['deconnecte'])): ?>
             <p class="intro" role="status">Vous êtes déconnecté.</p>
+        <?php elseif (isset($_GET['compte_supprime'])): ?>
+            <p class="intro" role="status">Votre compte a été supprimé.</p>
         <?php endif; ?>
         <?php if (isset($_SESSION['utilisateur_id'])): ?>
             <h2>Bonjour, <?php echo echapperAuth($_SESSION['utilisateur_nom'] ?? ''); ?></h2>
@@ -260,6 +263,7 @@ function echapperAuth($valeur): string
                         <input type="hidden" name="csrf_token" value="<?php echo echapperAuth($_SESSION['csrf_auth']); ?>">
                         <button class="secondary" type="submit">Se déconnecter</button>
                     </form>
+                    <a class="secondary danger-link" href="supprimer_compte.php">Supprimer mon compte</a>
                 </div>
             </div>
         <?php else: ?>
