@@ -233,6 +233,9 @@
                 // Dates et montants ne sont jamais coupés ; les autres textes passent à la ligne.
                 Array.prototype.forEach.call(table.querySelectorAll('td'), function (cellule) {
                     var texte = cellule.textContent.replace(ESPACES, ' ').trim();
+                    if (cellule.colSpan > 2) {
+                        cellule.classList.add('export-csv-titre-ligne');
+                    }
                     if (MONTANT.test(texte) || /^\d{2}\/\d{2}\/\d{4}$|^\d{4}-\d{2}-\d{2}$/.test(texte)) {
                         cellule.classList.add('export-csv-insecable');
                     }

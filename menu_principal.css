@@ -553,9 +553,20 @@ body .export-csv-groupe > .export-csv-carte {
     overflow-x: auto;
 }
 
-.export-csv-groupe > .export-csv-carte > table {
-    width: auto;
-    min-width: 100%;
+/* Le tableau remplit toujours son cadre ; s'il est plus large que l'écran, c'est le cadre qui défile. */
+body .export-csv-groupe > .export-csv-carte > table {
+    display: table !important;
+    width: 100% !important;
+    max-width: none;
+    margin: 0 !important;
+    overflow: visible;
+}
+
+/* Téléphone : les lignes de titre (mois, compte…) restent visibles, alignées à gauche. */
+@media (max-width: 760px) {
+    .export-csv-groupe > .export-csv-carte td.export-csv-titre-ligne {
+        text-align: left;
+    }
 }
 
 /* Petits tableaux (tri par type…) : largeur confortable au lieu d'un petit carré ;
