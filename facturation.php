@@ -311,6 +311,15 @@ try {
                 redirigerFacturation($retour, '', 'Ajoutez au moins une ligne avant de valider.');
             }
 
+            // La case « Mettre à jour la gestion des stocks » est appliquée telle qu'elle est cochée
+            // au moment du clic sur Valider, même si le document n'a pas été enregistré entre-temps.
+            $choixStock = (string) ($_POST['lier_stock_valider'] ?? '');
+            if (($choixStock === '0' || $choixStock === '1') && !factIssuDuneLivraison($pdo, $doc)) {
+                $pdo->prepare('UPDATE documents_commerciaux SET lier_stock = :lier WHERE id = :id AND statut = \'brouillon\'')
+                    ->execute([':lier' => (int) $choixStock, ':id' => (int) $doc['id']]);
+                $doc['lier_stock'] = (int) $choixStock;
+            }
+
             // Mouvement de stock : seulement si la case « Mettre à jour la gestion des stocks » est cochée.
             $sens = !empty($doc['lier_stock']) ? factSensStock($pdo, $doc) : '';
 
@@ -500,23 +509,23 @@ try {
                 $comptesHt[$compte] = ($comptesHt[$compte] ?? 0.0) + (float) $ligne['montant_ht'];
             }
             $totaux = factCalculerTotaux($doc['lignes']);
-            $montantTva = (int) round($totaux['tva']);
+            $montantTva = montantArrondi($totaux['tva']);
             $lignesEcriture = [];
             $totalTtc = 0;
             foreach ($comptesHt as $compte => $montant) {
-                $montant = (int) round($montant);
-                if ($montant !== 0) {
+                $montant = montantArrondi($montant);
+                if ($montant != 0) {
                     $lignesEcriture[] = ['compte' => (string) $compte, 'montant' => $montant, 'cote' => 'contrepartie'];
-                    $totalTtc += $montant;
+                    $totalTtc = montantArrondi($totalTtc + $montant);
                 }
             }
-            if ($montantTva !== 0) {
+            if ($montantTva != 0) {
                 $lignesEcriture[] = [
                     'compte' => $vente ? $parametres['compte_tva_collectee'] : $parametres['compte_tva_deductible'],
                     'montant' => $montantTva,
                     'cote' => 'contrepartie',
                 ];
-                $totalTtc += $montantTva;
+                $totalTtc = montantArrondi($totalTtc + $montantTva);
             }
             if ($totalTtc <= 0) {
                 redirigerFacturation($retour, $messageValidation, 'Le montant du document est nul : rien à comptabiliser.');
@@ -612,11 +621,11 @@ try {
             if (!isset($journauxDisponibles[$journalReglement]) || in_array($journalReglement, ['Vente', 'Achats'], true)) {
                 redirigerFacturation($retour, '', 'Choisissez un journal de trésorerie (Banque, Caisse…).');
             }
-            $montantReglement = (int) round(factNombre($_POST['montant_reglement'] ?? 0));
+            $montantReglement = montantArrondi(factNombre($_POST['montant_reglement'] ?? 0));
             if ($montantReglement <= 0) {
                 redirigerFacturation($retour, '', 'Le montant du règlement doit être supérieur à zéro.');
             }
-            if ($montantReglement > $etat['reste']) {
+            if ($montantReglement > montantArrondi($etat['reste'])) {
                 redirigerFacturation($retour, '', 'Le montant dépasse le reste à régler (' . factMontant($etat['reste']) . ').');
             }
             $refusCloture = refusAjoutJournal($pdo, $journalReglement, $dateReglement);
@@ -672,9 +681,9 @@ try {
             $lettre = factLettrerSiSolde($pdo, $doc, $utilisateur);
             $pdo->commit();
 
-            $reste = $etat['reste'] - $montantReglement;
+            $reste = montantArrondi($etat['reste'] - $montantReglement);
             redirigerFacturation($retour, 'Règlement de ' . factMontant($montantReglement) . ' enregistré en journal ' . $journalReglement
-                . ' (pièce ' . $piece . ').' . ($reste === 0
+                . ' (pièce ' . $piece . ').' . (abs($reste) < 0.0000001
                     ? ' Document soldé' . ($lettre !== null ? ' et lettré (code ' . $lettre . ').' : '.')
                     : ' Reste à régler : ' . factMontant($reste) . '.'));
         }
@@ -817,7 +826,7 @@ try {
 }
 
 $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
-$devise = (string) ($parametres['devise'] ?? 'GNF');
+$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie et comptes)
 $tauxTvaDefaut = (float) ($parametres['taux_tva'] ?? 18);
 
 function champsCachesFacturation(string $jeton): string
@@ -855,6 +864,7 @@ function champsCachesFacturation(string $jeton): string
         .fac-reglements h3 { margin: 0 0 8px; font-size: 15px; display: flex; gap: 10px; align-items: center; }
         .fac-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: -4px 0 14px; padding: 8px 10px; background: #fff8ef; border: 1px solid #f5dcbc; border-radius: 6px; }
         .fac-stock small { color: #555; font-size: 12px; }
+        .fac-stock .fac-option-compta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; flex-basis: 100%; padding-top: 6px; border-top: 1px dashed #f0cfa6; }
         label.case-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #333; cursor: pointer; white-space: nowrap; }
         label.case-inline input { width: auto; margin: 0; }
         .btn { min-height: 32px; padding: 6px 13px; border: none; border-radius: 4px; background: #f28c1b; color: #fff; cursor: pointer; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
@@ -1040,15 +1050,11 @@ function champsCachesFacturation(string $jeton): string
                             <button type="button" class="btn secondaire" id="btn-apercu">Aperçu</button>
                             <button type="button" class="btn secondaire" id="btn-imprimer">Imprimer</button>
                             <?php if ($modifiable): ?>
-                                <form method="post" action="facturation.php" onsubmit="return confirm('Valider ce document ? Il ne pourra plus être modifié.');">
+                                <form method="post" action="facturation.php" id="form-valider" onsubmit="return confirm('Valider ce document ? Il ne pourra plus être modifié.');">
                                     <?php echo champsCachesFacturation($jetonCsrf); ?>
                                     <input type="hidden" name="action" value="valider_document">
                                     <input type="hidden" name="doc_id" value="<?php echo (int) $document['id']; ?>">
-                                    <?php if (in_array($document['type_document'], ['facture', 'avoir'], true)): ?>
-                                        <label class="case-inline" title="Passe aussi l’écriture dans le journal <?php echo $estVente ? 'Vente' : 'Achats'; ?> dès la validation.">
-                                            <input type="checkbox" name="comptabiliser" value="1" checked> Comptabiliser en même temps
-                                        </label>
-                                    <?php endif; ?>
+                                    <input type="hidden" name="lier_stock_valider" id="lier-stock-valider" value="">
                                     <button class="btn succes" type="submit">Valider</button>
                                 </form>
                             <?php endif; ?>
@@ -1096,6 +1102,57 @@ function champsCachesFacturation(string $jeton): string
                                 <span>Stock : <?php echo !empty($document['lier_stock']) ? 'aucun article suivi' : 'non lié (stock non modifié)'; ?></span>
                             <?php endif; ?>
                         </div>
+                    <?php endif; ?>
+
+                    <?php if ($modifiable): ?>
+                        <?php
+                        // Option de liaison au stock : placée avant l'aperçu pour rester visible ;
+                        // ses champs appartiennent au formulaire du document (attribut form).
+                        $typeDoc = $document['type_document'];
+                        $stockDejaFait = $typeDoc === 'facture' && (int) $document['id'] > 0 && factIssuDuneLivraison($pdo, $document);
+                        if ($stockDejaFait) {
+                            $aideStock = 'Facture issue d’un bon de livraison : le stock a déjà été mis à jour par la livraison.';
+                        } elseif (in_array($typeDoc, ['devis', 'commande'], true)) {
+                            $aideStock = 'Aucun mouvement maintenant ; le choix sera repris par la livraison ou la facture créée à partir de ce document.';
+                        } elseif ($typeDoc === 'avoir') {
+                            $aideStock = 'À la validation, les articles ' . ($estVente ? 'reviennent en stock (retour client).' : 'sortent du stock (retour au fournisseur).');
+                        } else {
+                            $aideStock = 'À la validation, les articles ' . ($estVente ? 'sortent du stock (refusé si le stock est insuffisant).' : 'entrent en stock.');
+                        }
+                        ?>
+                        <div class="fac-stock">
+                            <?php if ($stockDejaFait): ?>
+                                <input type="hidden" name="lier_stock" form="form-document" value="<?php echo !empty($document['lier_stock']) ? 1 : 0; ?>">
+                            <?php else: ?>
+                                <label class="case-inline">
+                                    <input type="checkbox" name="lier_stock" form="form-document" value="1" <?php echo !empty($document['lier_stock']) ? 'checked' : ''; ?>>
+                                    Mettre à jour la gestion des stocks
+                                </label>
+                            <?php endif; ?>
+                            <small><?php echo factEchapper($aideStock); ?> Seules les lignes avec un article du stock sont concernées.</small>
+                            <?php
+                            $journalCompta = $estVente ? 'Vente' : 'Achats';
+                            $peutComptabiliser = in_array($typeDoc, ['facture', 'avoir'], true);
+                            if (!$peutComptabiliser) {
+                                $aideCompta = ($libelleType === 'Demande de prix' ? 'Une ' : 'Un ') . mb_strtolower($libelleType) . ' ne passe pas d’écriture : la comptabilisation se fera sur la facture créée à partir de ce document.';
+                            } elseif ((int) $document['id'] === 0) {
+                                $aideCompta = 'Enregistrez d’abord le document : vous pourrez ensuite le valider et le comptabiliser en même temps (journal ' . $journalCompta . ').';
+                            } else {
+                                $aideCompta = 'À la validation, l’écriture est aussi passée dans le journal ' . $journalCompta . '.';
+                            }
+                            $comptaActive = $peutComptabiliser && (int) $document['id'] > 0;
+                            ?>
+                            <span class="fac-option-compta">
+                                <label class="case-inline"<?php echo $comptaActive ? '' : ' style="opacity:.55; cursor:not-allowed"'; ?>>
+                                    <input type="checkbox" name="comptabiliser" value="1"<?php echo $comptaActive ? ' form="form-valider" checked' : ' disabled' . ($peutComptabiliser ? ' checked' : ''); ?>>
+                                    Comptabiliser en même temps
+                                </label>
+                                <small><?php echo factEchapper($aideCompta); ?></small>
+                            </span>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ((int) $document['id'] > 0): ?>
                         <?php $urlImpression = 'facturation_imprimer.php?' . http_build_query(['doc' => (int) $document['id']]); ?>
                         <div id="zone-apercu" style="display:none; margin-bottom:16px;">
                             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px; font-size:13px; color:#555;">
@@ -1162,31 +1219,6 @@ function champsCachesFacturation(string $jeton): string
                                 <label>Échéance<input type="date" name="date_echeance" value="<?php echo factEchapper((string) $document['date_echeance']); ?>"></label>
                                 <label>Référence<input type="text" name="reference" maxlength="100" value="<?php echo factEchapper($document['reference']); ?>" placeholder="Réf. client, n° de commande..."></label>
                             </div>
-                            <?php
-                            $typeDoc = $document['type_document'];
-                            $stockDejaFait = $typeDoc === 'facture' && (int) $document['id'] > 0 && factIssuDuneLivraison($pdo, $document);
-                            if ($stockDejaFait) {
-                                $aideStock = 'Facture issue d’un bon de livraison : le stock a déjà été mis à jour par la livraison.';
-                            } elseif (in_array($typeDoc, ['devis', 'commande'], true)) {
-                                $aideStock = 'Aucun mouvement maintenant ; le choix sera repris par la livraison ou la facture créée à partir de ce document.';
-                            } elseif ($typeDoc === 'avoir') {
-                                $aideStock = 'À la validation, les articles ' . ($estVente ? 'reviennent en stock (retour client).' : 'sortent du stock (retour au fournisseur).');
-                            } else {
-                                $aideStock = 'À la validation, les articles ' . ($estVente ? 'sortent du stock (refusé si le stock est insuffisant).' : 'entrent en stock.');
-                            }
-                            ?>
-                            <div class="fac-stock">
-                                <?php if ($stockDejaFait): ?>
-                                    <input type="hidden" name="lier_stock" value="<?php echo !empty($document['lier_stock']) ? 1 : 0; ?>">
-                                <?php else: ?>
-                                    <label class="case-inline">
-                                        <input type="checkbox" name="lier_stock" value="1" <?php echo !empty($document['lier_stock']) ? 'checked' : ''; ?>>
-                                        Mettre à jour la gestion des stocks
-                                    </label>
-                                <?php endif; ?>
-                                <small><?php echo factEchapper($aideStock); ?> Seules les lignes avec un article du stock sont concernées.</small>
-                            </div>
-
                             <table class="fac-lignes" id="table-lignes">
                                 <thead>
                                     <tr>
@@ -1306,7 +1338,7 @@ function champsCachesFacturation(string $jeton): string
                             ?>
                             <div class="fac-reglements">
                                 <h3><?php echo $estAvoir ? 'Remboursements' : 'Règlements'; ?>
-                                    <span class="statut <?php echo $etatReglement['reste'] === 0 ? 'comptabilise' : 'valide'; ?>"><?php echo $etatReglement['reste'] === 0 ? ($estAvoir ? 'Remboursé' : 'Réglé') : ($etatReglement['regle'] > 0 ? 'Partiellement réglé' : 'Non réglé'); ?></span>
+                                    <span class="statut <?php echo $etatReglement['reste'] == 0 ? 'comptabilise' : 'valide'; ?>"><?php echo $etatReglement['reste'] === 0 ? ($estAvoir ? 'Remboursé' : 'Réglé') : ($etatReglement['regle'] > 0 ? 'Partiellement réglé' : 'Non réglé'); ?></span>
                                 </h3>
                                 <div class="infos">
                                     <span>Montant : <strong><?php echo factMontant($etatReglement['montant']); ?></strong></span>
@@ -1384,7 +1416,7 @@ function champsCachesFacturation(string $jeton): string
                             <label>Téléphone<input type="text" name="telephone" value="<?php echo factEchapper($parametres['telephone'] ?? ''); ?>"></label>
                             <label>E-mail<input type="text" name="email" value="<?php echo factEchapper($parametres['email'] ?? ''); ?>"></label>
                             <label>N° contribuable / RCCM<input type="text" name="identifiant_fiscal" value="<?php echo factEchapper($parametres['identifiant_fiscal'] ?? ''); ?>"></label>
-                            <label>Devise<input type="text" name="devise" value="<?php echo factEchapper($parametres['devise'] ?? 'GNF'); ?>"></label>
+                            <label>Devise<input type="text" value="<?php echo factEchapper(monnaieDevise()); ?>" readonly title="Monnaie de l’exercice : modifiable dans Paramètres → Monnaie et comptes"><input type="hidden" name="devise" value="<?php echo factEchapper(monnaieDevise()); ?>"></label>
                         </div>
                         <h3 style="font-size:14px; margin:4px 0 10px;">TVA et comptes de comptabilisation</h3>
                         <div class="fac-form">
@@ -1406,6 +1438,20 @@ function champsCachesFacturation(string $jeton): string
     </div>
 </div>
 
+<script>
+// « Valider » applique aussi la case du stock telle qu'elle est cochée à l'écran.
+(function () {
+    var formValider = document.getElementById('form-valider');
+    var champ = document.getElementById('lier-stock-valider');
+    var caseStock = document.querySelector('input[type=checkbox][name=lier_stock]');
+    if (!formValider || !champ || !caseStock) {
+        return;
+    }
+    formValider.addEventListener('submit', function () {
+        champ.value = caseStock.checked ? '1' : '0';
+    });
+})();
+</script>
 <script>
 (function () {
     var zone = document.getElementById('zone-apercu');
@@ -1451,12 +1497,13 @@ function champsCachesFacturation(string $jeton): string
     }
     var corps = table.querySelector('tbody');
 
+    var DECIMALES = <?php echo (int) monnaieDecimales(); ?>;
     function nombre(valeur) {
         var n = parseFloat(String(valeur).replace(',', '.'));
         return isNaN(n) ? 0 : n;
     }
     function format(n) {
-        return n.toLocaleString('fr-FR', { maximumFractionDigits: 0 });
+        return n.toLocaleString('fr-FR', { minimumFractionDigits: DECIMALES, maximumFractionDigits: DECIMALES });
     }
 
     function recalculer() {

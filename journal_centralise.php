@@ -118,13 +118,14 @@ $mangue8 = $mangue6->prepare("SELECT YEAR(date) AS annee_journal,
     AND COALESCE(CAST(piece AS CHAR), '') <> ''
     AND TRIM(CAST(piece AS CHAR)) <> ''
   GROUP BY YEAR(date), MONTH(date), code_journal, type_journal, compte
-  ORDER BY YEAR(date) ASC, MONTH(date) ASC,
+  ORDER BY YEAR(date) DESC, MONTH(date) DESC,
     CASE
       WHEN LOWER(TRIM(type_journal)) = 'achats' THEN 0
       WHEN LOWER(TRIM(type_journal)) = 'ventes' THEN 1
       ELSE 2
     END ASC,
-    code_journal ASC, compte ASC");
+    code_journal ASC,
+    CASE WHEN SUM(COALESCE(debit, 0)) >= SUM(COALESCE(credit, 0)) THEN 0 ELSE 1 END ASC, compte ASC");
 $mangue8->execute([':annee' => $anneeSelection]);
 $goyave1 = $mangue8->fetchAll();
 $moisFrancais = [
@@ -169,8 +170,8 @@ if (empty($goyave1)) {
   ?>
                   <tr class="total-compte">
                     <th colspan="4">Totaux de la période</th>
-                    <th><?php echo number_format($totalDebit, 0, ',', ' '); ?></th>
-                    <th><?php echo number_format($totalCredit, 0, ',', ' '); ?></th>
+                    <th><?php echo montantFormate($totalDebit); ?></th>
+                    <th><?php echo montantFormate($totalCredit); ?></th>
                   </tr>
                 <?php
 }

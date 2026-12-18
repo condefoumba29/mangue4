@@ -150,7 +150,7 @@ function echapperLivreTiers($valeur): string
 
 function montantLivreTiers($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function libelleTypeLivreTiers($type): string

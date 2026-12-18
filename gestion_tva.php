@@ -75,7 +75,7 @@ function tvaLibellePeriode(int $annee, string $periodicite, int $periode): strin
 
 function tvaMontant($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function tvaEchapper($valeur): string
@@ -156,9 +156,9 @@ function tvaCalculer(PDO $pdo, string $debut, string $fin, int $annee): array
     $deductible = 0;
     foreach ($requete->fetchAll() as $ligne) {
         $estCollectee = strpos($ligne['compte'], TVA_PREFIXE_COLLECTEE) === 0;
-        $solde = $estCollectee
-            ? (int) $ligne['credit'] - (int) $ligne['debit']
-            : (int) $ligne['debit'] - (int) $ligne['credit'];
+        $solde = montantArrondi($estCollectee
+            ? (float) $ligne['credit'] - (float) $ligne['debit']
+            : (float) $ligne['debit'] - (float) $ligne['credit']);
         $ligne['nature'] = $estCollectee ? 'collectee' : 'deductible';
         $ligne['solde'] = $solde;
         $comptes[] = $ligne;
@@ -175,7 +175,7 @@ function tvaCalculer(PDO $pdo, string $debut, string $fin, int $annee): array
          WHERE TRIM(CAST(e.compte AS CHAR)) LIKE '70%' AND " . tvaConditionPeriode()
     );
     $requete->execute($bornes);
-    $chiffreAffaires = (int) $requete->fetchColumn();
+    $chiffreAffaires = montantArrondi($requete->fetchColumn());
 
     // Crédit de TVA à reporter : solde débiteur du 4449 entre le 1er janvier (à-nouveaux compris) et la veille de la période.
     $requete = $pdo->prepare(
@@ -185,9 +185,9 @@ function tvaCalculer(PDO $pdo, string $debut, string $fin, int $annee): array
            AND date >= :debut_annee AND date < :debut"
     );
     $requete->execute([':compte_credit' => TVA_COMPTE_CREDIT, ':debut_annee' => sprintf('%04d-01-01', $annee), ':debut' => $debut]);
-    $creditAnterieur = max(0, (int) $requete->fetchColumn());
+    $creditAnterieur = max(0, montantArrondi($requete->fetchColumn()));
 
-    return [$comptes, $collectee, $deductible, $chiffreAffaires, $creditAnterieur];
+    return [$comptes, montantArrondi($collectee), montantArrondi($deductible), $chiffreAffaires, $creditAnterieur];
 }
 
 try {
@@ -208,12 +208,12 @@ try {
         periode TINYINT UNSIGNED NOT NULL,
         date_debut DATE NOT NULL,
         date_fin DATE NOT NULL,
-        chiffre_affaires BIGINT NOT NULL DEFAULT 0,
-        tva_collectee BIGINT NOT NULL DEFAULT 0,
-        tva_deductible BIGINT NOT NULL DEFAULT 0,
-        credit_anterieur BIGINT NOT NULL DEFAULT 0,
-        tva_due BIGINT NOT NULL DEFAULT 0,
-        credit_a_reporter BIGINT NOT NULL DEFAULT 0,
+        chiffre_affaires DECIMAL(18,2) NOT NULL DEFAULT 0,
+        tva_collectee DECIMAL(18,2) NOT NULL DEFAULT 0,
+        tva_deductible DECIMAL(18,2) NOT NULL DEFAULT 0,
+        credit_anterieur DECIMAL(18,2) NOT NULL DEFAULT 0,
+        tva_due DECIMAL(18,2) NOT NULL DEFAULT 0,
+        credit_a_reporter DECIMAL(18,2) NOT NULL DEFAULT 0,
         piece INT NOT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
@@ -248,8 +248,8 @@ try {
             }
 
             [$comptes, $collectee, $deductible, $ca, $credit] = tvaCalculer($pdo, $dateDebut, $dateFin, $anneeSelection);
-            $net = $collectee - $deductible - $credit;
-            if ($collectee === 0 && $deductible === 0) {
+            $net = montantArrondi($collectee - $deductible - $credit);
+            if ($collectee == 0 && $deductible == 0) {
                 tvaRediriger($parametresVue, '', 'Aucune TVA facturée ni récupérable sur cette période : rien à déclarer (le crédit éventuel reste reporté sur le ' . TVA_COMPTE_CREDIT . ').');
             }
 
@@ -257,7 +257,7 @@ try {
             // puis on constate la TVA due (4441) ou le nouveau crédit (4449).
             $lignes = [];
             foreach ($comptes as $compte) {
-                if ($compte['solde'] === 0) {
+                if ($compte['solde'] == 0) {
                     continue;
                 }
                 $auDebit = $compte['nature'] === 'collectee' ? $compte['solde'] > 0 : $compte['solde'] < 0;
@@ -274,7 +274,7 @@ try {
 
             $totalDebit = array_sum(array_column($lignes, 'debit'));
             $totalCredit = array_sum(array_column($lignes, 'credit'));
-            if ($totalDebit !== $totalCredit || $totalDebit === 0) {
+            if (!montantsEgaux($totalDebit, $totalCredit) || $totalDebit == 0) {
                 tvaRediriger($parametresVue, '', 'L’écriture de liquidation n’est pas équilibrée : opération annulée.');
             }
 
@@ -513,7 +513,7 @@ $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
                     <header>
                         <h2>Déclaration de TVA — <?php echo tvaEchapper($libellePeriode); ?></h2>
                         <?php if ($declarationPeriode): ?>
-                            <span class="pastille deductible">Déclarée — pièce <?php echo (int) $declarationPeriode['piece']; ?></span>
+                            <span class="pastille deductible">Déclarée — pièce <?php echo (float) $declarationPeriode['piece']; ?></span>
                         <?php else: ?>
                             <span class="pastille collectee">Non déclarée</span>
                         <?php endif; ?>
@@ -521,10 +521,10 @@ $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
                     <div class="corps">
                         <?php
                         // Une période déclarée affiche les montants figés au moment de la déclaration.
-                        $affCa = $declarationPeriode ? (int) $declarationPeriode['chiffre_affaires'] : $chiffreAffaires;
-                        $affCollectee = $declarationPeriode ? (int) $declarationPeriode['tva_collectee'] : $tvaCollectee;
-                        $affDeductible = $declarationPeriode ? (int) $declarationPeriode['tva_deductible'] : $tvaDeductible;
-                        $affCredit = $declarationPeriode ? (int) $declarationPeriode['credit_anterieur'] : $creditAnterieur;
+                        $affCa = $declarationPeriode ? (float) $declarationPeriode['chiffre_affaires'] : $chiffreAffaires;
+                        $affCollectee = $declarationPeriode ? (float) $declarationPeriode['tva_collectee'] : $tvaCollectee;
+                        $affDeductible = $declarationPeriode ? (float) $declarationPeriode['tva_deductible'] : $tvaDeductible;
+                        $affCredit = $declarationPeriode ? (float) $declarationPeriode['credit_anterieur'] : $creditAnterieur;
                         $affNette = $affCollectee - $affDeductible - $affCredit;
                         ?>
                         <div class="synthese">
@@ -548,12 +548,12 @@ $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
 
                         <?php if ($declarationPeriode): ?>
                             <div class="actions">
-                                <span style="font-size:13px; color:#4a515c;">Écriture de liquidation passée le <?php echo tvaDate($declarationPeriode['date_fin']); ?> dans le journal <?php echo tvaEchapper(TVA_JOURNAL); ?> (pièce <?php echo (int) $declarationPeriode['piece']; ?>).</span>
+                                <span style="font-size:13px; color:#4a515c;">Écriture de liquidation passée le <?php echo tvaDate($declarationPeriode['date_fin']); ?> dans le journal <?php echo tvaEchapper(TVA_JOURNAL); ?> (pièce <?php echo (float) $declarationPeriode['piece']; ?>).</span>
                                 <?php if (!$exerciceCloture): ?>
                                     <form method="post" action="gestion_tva.php" onsubmit="return confirm('Annuler cette déclaration et supprimer son écriture ?');">
                                         <input type="hidden" name="csrf_token" value="<?php echo tvaEchapper($jetonCsrf); ?>">
                                         <input type="hidden" name="action" value="annuler">
-                                        <input type="hidden" name="declaration_id" value="<?php echo (int) $declarationPeriode['id']; ?>">
+                                        <input type="hidden" name="declaration_id" value="<?php echo (float) $declarationPeriode['id']; ?>">
                                         <?php foreach ($parametresVue as $cle => $valeur): ?><input type="hidden" name="<?php echo tvaEchapper($cle); ?>" value="<?php echo tvaEchapper($valeur); ?>"><?php endforeach; ?>
                                         <button class="btn contour petit" type="submit">Annuler la déclaration</button>
                                     </form>
@@ -561,7 +561,7 @@ $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
                             </div>
                         <?php elseif ($exerciceCloture): ?>
                             <div class="message info" style="margin-top:14px;">L’exercice <?php echo (int) $anneeSelection; ?> est clôturé : aucune écriture ne peut plus y être passée.</div>
-                        <?php elseif ($tvaCollectee === 0 && $tvaDeductible === 0): ?>
+                        <?php elseif ($tvaCollectee == 0 && $tvaDeductible == 0): ?>
                             <div class="message info" style="margin-top:14px;">
                                 Aucune écriture de TVA sur cette période. Les montants apparaissent dès qu’une écriture est passée sur un compte <?php echo TVA_PREFIXE_COLLECTEE; ?>x ou <?php echo TVA_PREFIXE_DEDUCTIBLE; ?>x (saisie de pièce ou facture comptabilisée).
                                 <?php if ($creditAnterieur > 0): ?>Le crédit de <?php echo tvaMontant($creditAnterieur); ?> reste reporté sur le compte <?php echo TVA_COMPTE_CREDIT; ?>.<?php endif; ?>
@@ -572,7 +572,7 @@ $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
                                 <table>
                                     <thead><tr><th>Compte</th><th>Intitulé</th><th class="n">Débit</th><th class="n">Crédit</th></tr></thead>
                                     <tbody>
-                                        <?php foreach ($comptesTva as $compte): if ($compte['solde'] === 0) { continue; }
+                                        <?php foreach ($comptesTva as $compte): if ($compte['solde'] == 0) { continue; }
                                             $auDebit = $compte['nature'] === 'collectee' ? $compte['solde'] > 0 : $compte['solde'] < 0; ?>
                                             <tr><td><?php echo tvaEchapper($compte['compte']); ?></td><td><?php echo tvaEchapper($compte['intitule']); ?></td>
                                                 <td class="n"><?php echo $auDebit ? tvaMontant(abs($compte['solde'])) : ''; ?></td>
@@ -635,15 +635,15 @@ $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
                         <table>
                             <thead><tr><th>Date</th><th>Journal</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th></tr></thead>
                             <tbody>
-                                <?php $totalD = 0; $totalC = 0; foreach ($ecrituresTva as $ligne): $totalD += (int) $ligne['debit']; $totalC += (int) $ligne['credit']; ?>
+                                <?php $totalD = 0; $totalC = 0; foreach ($ecrituresTva as $ligne): $totalD += (float) $ligne['debit']; $totalC += (float) $ligne['credit']; ?>
                                     <tr>
                                         <td><?php echo tvaDate($ligne['date']); ?></td>
                                         <td><?php echo tvaEchapper($ligne['type_journal']); ?></td>
                                         <td><?php echo tvaEchapper($ligne['piece']); ?></td>
                                         <td><?php echo tvaEchapper($ligne['compte'] . ' ' . $ligne['intitule_compte']); ?></td>
                                         <td><?php echo tvaEchapper($ligne['libelle_piece']); ?></td>
-                                        <td class="n"><?php echo (int) $ligne['debit'] ? tvaMontant($ligne['debit']) : ''; ?></td>
-                                        <td class="n"><?php echo (int) $ligne['credit'] ? tvaMontant($ligne['credit']) : ''; ?></td>
+                                        <td class="n"><?php echo (float) $ligne['debit'] ? tvaMontant($ligne['debit']) : ''; ?></td>
+                                        <td class="n"><?php echo (float) $ligne['credit'] ? tvaMontant($ligne['credit']) : ''; ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

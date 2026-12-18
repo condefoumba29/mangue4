@@ -54,6 +54,9 @@
         </li>
         <li>
             <a href="#">Paramètres</a>
+            <ul>
+                <li><a href="parametres_dossier.php">Monnaie et comptes</a></li>
+            </ul>
         </li>
     </ul>
 </nav>

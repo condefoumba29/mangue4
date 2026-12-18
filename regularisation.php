@@ -61,7 +61,7 @@ function dateAfficheeRegularisation($date): string
 
 function montantRegularisation($montant): string
 {
-    return number_format((float) $montant, 0, ',', ' ');
+    return montantFormate((float) $montant);
 }
 
 function exerciceEstCloture(PDO $pdo, int $annee): bool
@@ -93,8 +93,8 @@ function ecrireLignesJournal(PDO $pdo, array $lignes, string $date, string $libe
             ':libelle_piece' => mb_substr($libelle, 0, 255),
             ':piece' => $piece,
             ':intitule_compte' => mb_substr((string) $ligne['intitule_compte'], 0, 255),
-            ':debit' => (int) round((float) $ligne['debit']),
-            ':credit' => (int) round((float) $ligne['credit']),
+            ':debit' => montantArrondi((float) $ligne['debit']),
+            ':credit' => montantArrondi((float) $ligne['credit']),
             ':journal' => $journal,
             ':annee' => (int) substr($date, 0, 4),
             ':mois' => (int) substr($date, 5, 2),
@@ -287,10 +287,10 @@ try {
                 $montants = [];
                 foreach (['debit', 'credit'] as $sens) {
                     $brut = str_replace([' ', "\u{00A0}", ','], ['', '', '.'], $ligne[$sens]);
-                    if ($brut !== '' && (!is_numeric($brut) || (float) $brut < 0 || (float) $brut > 2147483647 || floor((float) $brut) != (float) $brut)) {
-                        throw new RuntimeException($position . 'les montants doivent être des nombres entiers positifs.');
+                    if ($brut !== '' && (!is_numeric($brut) || (float) $brut < 0 || (float) $brut > 9999999999999999)) {
+                        throw new RuntimeException($position . 'les montants doivent être des nombres positifs.');
                     }
-                    $montants[$sens] = $brut === '' ? 0 : (int) $brut;
+                    $montants[$sens] = $brut === '' ? 0.0 : montantArrondi($brut);
                 }
                 if (($montants['debit'] > 0) === ($montants['credit'] > 0)) {
                     throw new RuntimeException($position . 'saisissez un débit OU un crédit.');
@@ -301,10 +301,10 @@ try {
                     'debit' => $montants['debit'],
                     'credit' => $montants['credit'],
                 ];
-                $totalDebit += $montants['debit'];
-                $totalCredit += $montants['credit'];
+                $totalDebit = montantArrondi($totalDebit + $montants['debit']);
+                $totalCredit = montantArrondi($totalCredit + $montants['credit']);
             }
-            if (count($lignes) < 2 || $totalDebit !== $totalCredit) {
+            if (count($lignes) < 2 || !montantsEgaux($totalDebit, $totalCredit)) {
                 throw new RuntimeException('L’écriture doit contenir au moins deux lignes et être équilibrée (débit '
                     . montantRegularisation($totalDebit) . ' / crédit ' . montantRegularisation($totalCredit) . ').');
             }
@@ -582,8 +582,8 @@ if (!$saisie['lignes']) {
                                 <tr>
                                     <td><input class="account-input" name="compte[]" list="comptes-disponibles" inputmode="numeric" pattern="[0-9]{2,12}" placeholder="Ex. 4081" value="<?php echo echapperRegularisation($ligne['compte']); ?>"></td>
                                     <td class="reg-intitule"></td>
-                                    <td><input class="montant" name="debit[]" type="number" min="0" step="1" placeholder="0" value="<?php echo echapperRegularisation($ligne['debit']); ?>"></td>
-                                    <td><input class="montant" name="credit[]" type="number" min="0" step="1" placeholder="0" value="<?php echo echapperRegularisation($ligne['credit']); ?>"></td>
+                                    <td><input class="montant" name="debit[]" type="number" min="0" step="<?php echo montantPas(); ?>" placeholder="0" value="<?php echo echapperRegularisation($ligne['debit']); ?>"></td>
+                                    <td><input class="montant" name="credit[]" type="number" min="0" step="<?php echo montantPas(); ?>" placeholder="0" value="<?php echo echapperRegularisation($ligne['credit']); ?>"></td>
                                     <td class="no-print"><button type="button" class="secondary-button supprimer-ligne">Supprimer</button></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -618,7 +618,7 @@ if (!$saisie['lignes']) {
                         <td><?php echo $piece; ?></td>
                         <td><?php echo echapperRegularisation(dateAfficheeRegularisation($document['date_ecriture'])); ?></td>
                         <td><small><?php echo echapperRegularisation($modeles[$document['categorie']][0] ?? $document['categorie']); ?></small><br><?php echo echapperRegularisation($document['libelle']); ?></td>
-                        <td><?php foreach ($lignes as $ligne): ?><div><?php echo echapperRegularisation($ligne['compte']); ?> <?php echo echapperRegularisation($ligne['intitule_compte']); ?><?php if ((float) $ligne['debit'] !== 0.0): ?> — D <?php echo montantRegularisation($ligne['debit']); ?><?php endif; ?><?php if ((float) $ligne['credit'] !== 0.0): ?> — C <?php echo montantRegularisation($ligne['credit']); ?><?php endif; ?></div><?php endforeach; ?></td>
+                        <td><?php foreach ($lignes as $ligne): ?><div><?php echo echapperRegularisation($ligne['compte']); ?> <?php echo echapperRegularisation($ligne['intitule_compte']); ?><?php if (abs((float) $ligne['debit']) > 0.0000001): ?> — D <?php echo montantRegularisation($ligne['debit']); ?><?php endif; ?><?php if (abs((float) $ligne['credit']) > 0.0000001): ?> — C <?php echo montantRegularisation($ligne['credit']); ?><?php endif; ?></div><?php endforeach; ?></td>
                         <td class="num"><?php echo montantRegularisation(array_sum(array_column($lignes, 'debit'))); ?></td>
                         <td class="num"><?php echo montantRegularisation(array_sum(array_column($lignes, 'credit'))); ?></td>
                         <td>
@@ -653,7 +653,7 @@ if (!$saisie['lignes']) {
                         <td><?php echo pieceDocument($extourne); ?></td>
                         <td><?php echo echapperRegularisation(dateAfficheeRegularisation($extourne['date_ecriture'])); ?></td>
                         <td><small>Contre-passation</small><br><?php echo echapperRegularisation($extourne['libelle']); ?></td>
-                        <td><?php foreach ($lignesExtourne as $ligne): ?><div><?php echo echapperRegularisation($ligne['compte']); ?> <?php echo echapperRegularisation($ligne['intitule_compte']); ?><?php if ((float) $ligne['debit'] !== 0.0): ?> — D <?php echo montantRegularisation($ligne['debit']); ?><?php endif; ?><?php if ((float) $ligne['credit'] !== 0.0): ?> — C <?php echo montantRegularisation($ligne['credit']); ?><?php endif; ?></div><?php endforeach; ?></td>
+                        <td><?php foreach ($lignesExtourne as $ligne): ?><div><?php echo echapperRegularisation($ligne['compte']); ?> <?php echo echapperRegularisation($ligne['intitule_compte']); ?><?php if (abs((float) $ligne['debit']) > 0.0000001): ?> — D <?php echo montantRegularisation($ligne['debit']); ?><?php endif; ?><?php if (abs((float) $ligne['credit']) > 0.0000001): ?> — C <?php echo montantRegularisation($ligne['credit']); ?><?php endif; ?></div><?php endforeach; ?></td>
                         <td class="num"><?php echo montantRegularisation(array_sum(array_column($lignesExtourne, 'debit'))); ?></td>
                         <td class="num"><?php echo montantRegularisation(array_sum(array_column($lignesExtourne, 'credit'))); ?></td>
                         <td colspan="2"><small>Visible dans l’exercice <?php echo (int) substr((string) $extourne['date_ecriture'], 0, 4); ?></small></td>
@@ -691,19 +691,21 @@ if (!$saisie['lignes']) {
     const caseExtourne = document.getElementById('extournable');
     const blocDate = document.getElementById('date-extourne-label');
     const ligneModele = corps.rows[0].cloneNode(true);
-    const format = function (n) { return n.toLocaleString('fr-FR'); };
+    const DECIMALES = <?php echo (int) monnaieDecimales(); ?>;
+    const arrondi = function (n) { const f = Math.pow(10, DECIMALES); return Math.round(n * f) / f; };
+    const format = function (n) { return arrondi(n).toLocaleString('fr-FR', { minimumFractionDigits: DECIMALES, maximumFractionDigits: DECIMALES }); };
 
     function recalculer() {
         let debit = 0, credit = 0;
         Array.from(corps.rows).forEach(function (tr) {
             const compte = tr.querySelector('.account-input').value.trim();
             tr.querySelector('.reg-intitule').textContent = compte === '' ? '' : (libelles[compte] || 'Compte inconnu ou non imputable');
-            debit += parseInt(tr.querySelector('[name="debit[]"]').value, 10) || 0;
-            credit += parseInt(tr.querySelector('[name="credit[]"]').value, 10) || 0;
+            debit = arrondi(debit + (parseFloat(String(tr.querySelector('[name="debit[]"]').value).replace(',', '.')) || 0));
+            credit = arrondi(credit + (parseFloat(String(tr.querySelector('[name="credit[]"]').value).replace(',', '.')) || 0));
         });
         document.getElementById('total-debit').textContent = format(debit);
         document.getElementById('total-credit').textContent = format(credit);
-        document.getElementById('ecart').textContent = debit === credit ? '' : '(écart ' + format(Math.abs(debit - credit)) + ')';
+        document.getElementById('ecart').textContent = arrondi(debit - credit) === 0 ? '' : '(écart ' + format(Math.abs(debit - credit)) + ')';
     }
     function appliquerModele() {
         const modele = modeles[selectCategorie.value] || modeles.autre;

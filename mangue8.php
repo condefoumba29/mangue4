@@ -107,8 +107,8 @@ $course2=$course1->fetchall(PDO::FETCH_OBJ);
                    
                      <td><?php echo htmlspecialchars((string) $course4->libelle_piece, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
                     
-                    <td><?php echo montantDebitCreditAffichage($course4->debit, 0); ?></td>
-                    <td><?php echo montantDebitCreditAffichage($course4->credit, 0); ?></td>
+                    <td><?php echo montantDebitCreditAffichage($course4->debit); ?></td>
+                    <td><?php echo montantDebitCreditAffichage($course4->credit); ?></td>
                 
                 </tr><?php }?>
                 

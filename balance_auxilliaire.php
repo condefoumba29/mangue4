@@ -133,7 +133,7 @@ function echapperBalanceAuxiliaire($valeur): string
 
 function montantBalanceAuxiliaire($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function libelleTypeBalanceAuxiliaire($type): string

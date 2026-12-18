@@ -172,7 +172,7 @@ function factNombre($valeur): float
 
 function factMontant($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function factQuantite($valeur): string
@@ -314,17 +314,17 @@ function factEtatReglement(PDO $pdo, array $document): ?array
         $montantEcriture->execute([':piece' => (int) $reglement['piece'], ':journal' => $reglement['journal'], ':compte' => $compteTiers]);
         $ecriture = $montantEcriture->fetch(PDO::FETCH_ASSOC);
         $reglement['ecriture_presente'] = (int) $ecriture['nb'] > 0;
-        $reglement['montant_ecriture'] = (int) $ecriture['montant'];
-        $regle += $reglement['montant_ecriture'];
+        $reglement['montant_ecriture'] = (float) $ecriture['montant'];
+        $regle = montantArrondi($regle + $reglement['montant_ecriture']);
     }
     unset($reglement);
 
     return [
         'compte_tiers' => $compteTiers,
         'ligne_facture' => (int) $ligneTiers['id'],
-        'montant' => (int) $ligneTiers['montant'],
-        'regle' => $regle,
-        'reste' => (int) $ligneTiers['montant'] - $regle,
+        'montant' => (float) $ligneTiers['montant'],
+        'regle' => montantArrondi($regle),
+        'reste' => montantArrondi((float) $ligneTiers['montant'] - $regle),
         'reglements' => $reglements,
     ];
 }

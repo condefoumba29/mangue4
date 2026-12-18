@@ -119,13 +119,9 @@ $mangue8 = $mangue6->prepare("SELECT date, code_journal, type_journal, piece, co
     AND COALESCE(CAST(piece AS CHAR), '') <> ''
     AND TRIM(CAST(piece AS CHAR)) <> ''
     AND TRIM(CAST(piece AS CHAR)) NOT IN ('0', '00')
-  ORDER BY YEAR(date) ASC, MONTH(date) ASC,
-    CASE
-      WHEN LOWER(TRIM(type_journal)) = 'achats' THEN 0
-      WHEN LOWER(TRIM(type_journal)) = 'ventes' THEN 1
-      ELSE 2
-    END ASC,
-    date ASC, code_journal ASC, piece ASC, compte ASC");
+  ORDER BY date DESC, piece DESC,
+    -- dans une pièce : les lignes au débit d'abord, puis celles au crédit
+    CASE WHEN COALESCE(debit, 0) <> 0 THEN 0 ELSE 1 END ASC, id ASC");
 $mangue8->execute([':annee' => $anneeSelection]);
 $goyave1 = $mangue8->fetchAll();
 $moisFrancais = [
@@ -154,8 +150,8 @@ if (empty($goyave1)) {
       ?>
         <tr class="total-compte">
           <td colspan="7">Total <?php echo htmlspecialchars($moisAffiche, ENT_QUOTES, 'UTF-8'); ?></td>
-          <td><?php echo number_format($totalDebitMois, 0, ',', ' '); ?></td>
-          <td><?php echo number_format($totalCreditMois, 0, ',', ' '); ?></td>
+          <td><?php echo montantFormate($totalDebitMois); ?></td>
+          <td><?php echo montantFormate($totalCreditMois); ?></td>
         </tr>
       <?php
     }
@@ -192,14 +188,14 @@ if (empty($goyave1)) {
         <?php if ($moisCourant !== null) { ?>
         <tr class="total-compte">
           <td colspan="7">Total <?php echo htmlspecialchars($moisAffiche, ENT_QUOTES, 'UTF-8'); ?></td>
-          <td><?php echo number_format($totalDebitMois, 0, ',', ' '); ?></td>
-          <td><?php echo number_format($totalCreditMois, 0, ',', ' '); ?></td>
+          <td><?php echo montantFormate($totalDebitMois); ?></td>
+          <td><?php echo montantFormate($totalCreditMois); ?></td>
         </tr>
         <?php } ?>
         <tr class="total-compte">
           <td colspan="7">Total général</td>
-          <td><?php echo number_format($totalDebitGeneral, 0, ',', ' '); ?></td>
-          <td><?php echo number_format($totalCreditGeneral, 0, ',', ' '); ?></td>
+          <td><?php echo montantFormate($totalDebitGeneral); ?></td>
+          <td><?php echo montantFormate($totalCreditGeneral); ?></td>
         </tr>
         <?php
 }

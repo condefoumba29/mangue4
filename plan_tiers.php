@@ -15,8 +15,9 @@ if (!in_array($typeFiltre, ['tous', 'client', 'fournisseur', 'salarie', 'autre']
 }
 
 $pdo = null;
-$erreur = '';
-$success = '';
+$erreur = (string) ($_SESSION['plan_tiers_erreur'] ?? '');
+$success = (string) ($_SESSION['plan_tiers_success'] ?? '');
+unset($_SESSION['plan_tiers_erreur'], $_SESSION['plan_tiers_success']);
 $tiers = [];
 $comptesCollectifs = [];
 
@@ -77,6 +78,7 @@ try {
                 MAX(TRIM(libelle)) AS libelle
          FROM comptes_syscohada8
          WHERE code IS NOT NULL AND TRIM(code) <> ''
+           AND TRIM(code) REGEXP '^4[0-9]{3}$'
          GROUP BY TRIM(code)
          ORDER BY CAST(MIN(TRIM(code)) AS UNSIGNED), MIN(TRIM(code))"
     )->fetchAll();
@@ -86,6 +88,13 @@ try {
 
         if ($action === 'save_tier') {
             $numero = trim((string) ($_POST['numero_tiers'] ?? ''));
+            // Modification depuis le tableau : le numéro et le collectif du tiers ne changent pas.
+            $idModif = (int) ($_POST['id_modif'] ?? 0);
+            if ($idModif > 0) {
+                $stmtModif = $pdo->prepare('SELECT numero_tiers FROM plan_tiers WHERE id = :id');
+                $stmtModif->execute([':id' => $idModif]);
+                $numero = (string) ($stmtModif->fetchColumn() ?: $numero);
+            }
             $intitule = trim((string) ($_POST['intitule'] ?? ''));
             $abrege = trim((string) ($_POST['abrege'] ?? ''));
             $type = trim((string) ($_POST['type_tiers'] ?? 'client'));
@@ -100,8 +109,36 @@ try {
                 $type = in_array($type, ['client', 'fournisseur', 'salarie', 'autre'], true) ? $type : 'client';
                 $compteCollectif = preg_replace('/\D+/', '', $compteCollectif);
                 if ($compteCollectif === '') {
-                    $compteCollectif = $type === 'fournisseur' ? '401' : '411';
+                    $compteCollectif = ['fournisseur' => '4011', 'salarie' => '4211', 'autre' => '4711'][$type] ?? '4111';
                 }
+
+                // Compte du tiers = compte collectif à 4 chiffres + numéro complété par des zéros jusqu'à la
+                // longueur des comptes de l'exercice (6 ou 8) : 4111 + 38 → 411138 ou 41110038.
+                // Le numéro est enregistré déjà complété, pour que toutes les pages (collectif + numéro) retrouvent le compte.
+                $longueurComptes = dossierParametres($pdo)['longueur'];
+                $chiffresNumero = $longueurComptes - 4;
+                $numeroComplete = ctype_digit($numero) ? str_pad($numero, $chiffresNumero, '0', STR_PAD_LEFT) : $numero;
+                $tiersExistant = $pdo->prepare('SELECT numero_tiers, compte_collectif FROM plan_tiers WHERE numero_tiers IN (:brut, :complete) LIMIT 1');
+                $tiersExistant->execute([':brut' => $numero, ':complete' => $numeroComplete]);
+                $tiersExistant = $tiersExistant->fetch();
+                if ($tiersExistant) {
+                    // Tiers déjà créé : son compte ne change pas (les écritures existantes y restent rattachées).
+                    $numero = (string) $tiersExistant['numero_tiers'];
+                    $compteCollectif = (string) $tiersExistant['compte_collectif'];
+                } else {
+                    $collectifExiste = $pdo->prepare('SELECT 1 FROM comptes_syscohada8 WHERE TRIM(code) = :code LIMIT 1');
+                    $collectifExiste->execute([':code' => $compteCollectif]);
+                    if (!preg_match('/^4[0-9]{3}$/', $compteCollectif) || !$collectifExiste->fetchColumn()) {
+                        $erreur = 'Le compte collectif doit être un compte de tiers à 4 chiffres du plan SYSCOHADA (ex. 4111 clients, 4011 fournisseurs).';
+                    } elseif (!preg_match('/^[0-9]{1,' . $chiffresNumero . '}$/', $numero) || (int) $numero === 0) {
+                        $erreur = 'Le numéro du tiers doit contenir de 1 à ' . $chiffresNumero . ' chiffres (différent de zéro) : les comptes ont '
+                            . $longueurComptes . ' chiffres pour cet exercice.';
+                    } else {
+                        $numero = $numeroComplete;
+                    }
+                }
+            }
+            if ($erreur === '' && $numero !== '' && $intitule !== '') {
 
                 $codeSyscohada = $compteCollectif . preg_replace('/[^A-Za-z0-9]/', '', $numero);
                 $codeSyscohada = substr($codeSyscohada, 0, 12);
@@ -131,11 +168,8 @@ try {
                     ':conditions_reglement' => $conditions,
                 ]);
 
-                $existingTierRow = $pdo->prepare('SELECT id FROM comptes_syscohada8 WHERE TRIM(code) = :code AND TRIM(intitule_compte) = :intitule_compte LIMIT 1');
-                $existingTierRow->execute([
-                    ':code' => $codeSyscohada,
-                    ':intitule_compte' => $intitule,
-                ]);
+                $existingTierRow = $pdo->prepare('SELECT id FROM comptes_syscohada8 WHERE TRIM(code) = :code AND COALESCE(piece, 0) = 0 ORDER BY id LIMIT 1');
+                $existingTierRow->execute([':code' => $codeSyscohada]);
 
                 $existingTier = $existingTierRow->fetch();
                 if ($existingTier) {
@@ -188,24 +222,68 @@ try {
                     ]);
                 }
 
-                $success = 'Le tiers a bien été enregistré.';
+                $success = $tiersExistant ? 'Le tiers ' . $codeSyscohada . ' a bien été modifié.' : 'Le tiers ' . $codeSyscohada . ' a bien été enregistré.';
             }
         }
 
         if ($action === 'delete_tier') {
+            // Suppression refusée si le compte du tiers a des écritures ou des documents commerciaux.
             $id = (int) ($_POST['id'] ?? 0);
-            if ($id > 0) {
-                $pdo->prepare('DELETE FROM plan_tiers WHERE id = :id')->execute([':id' => $id]);
-                $success = 'Le tiers a bien été supprimé.';
+            $stmt = $pdo->prepare('SELECT * FROM plan_tiers WHERE id = :id');
+            $stmt->execute([':id' => $id]);
+            $tiersASupprimer = $stmt->fetch();
+            if (!$tiersASupprimer) {
+                $erreur = 'Tiers introuvable.';
+            } else {
+                $compteTiers = trim((string) $tiersASupprimer['compte_collectif']) . trim((string) $tiersASupprimer['numero_tiers']);
+                $stmt = $pdo->prepare('SELECT COUNT(*) FROM comptes_syscohada8 WHERE TRIM(CAST(compte AS CHAR)) = :compte AND COALESCE(piece, 0) <> 0');
+                $stmt->execute([':compte' => $compteTiers]);
+                $nbEcritures = (int) $stmt->fetchColumn();
+                $nbDocuments = 0;
+                try {
+                    $stmt = $pdo->prepare('SELECT COUNT(*) FROM documents_commerciaux WHERE tiers_id = :id');
+                    $stmt->execute([':id' => $id]);
+                    $nbDocuments = (int) $stmt->fetchColumn();
+                } catch (PDOException $e) {
+                    $nbDocuments = 0; // facturation pas encore utilisée
+                }
+                if ($nbEcritures > 0 || $nbDocuments > 0) {
+                    $erreur = 'Le tiers ' . $compteTiers . ' ne peut pas être supprimé : il a ' . $nbEcritures . ' écriture(s) et '
+                        . $nbDocuments . ' document(s) commercial(aux). Vous pouvez seulement modifier ses informations.';
+                } else {
+                    $pdo->beginTransaction();
+                    $pdo->prepare('DELETE FROM comptes_syscohada8 WHERE TRIM(code) = :code AND COALESCE(piece, 0) = 0')->execute([':code' => $compteTiers]);
+                    $pdo->prepare('DELETE FROM plan_tiers WHERE id = :id')->execute([':id' => $id]);
+                    $pdo->commit();
+                    $success = 'Le tiers ' . $compteTiers . ' a bien été supprimé.';
+                }
             }
         }
     }
 
-    // La page Plan tiers sert uniquement à créer les comptes tiers : aucune liste n'est affichée.
+    // Liste des tiers (tableau en bas de page) avec le nombre d'écritures de chaque compte.
+    $tiers = $pdo->query("SELECT t.*, CONCAT(TRIM(t.compte_collectif), TRIM(t.numero_tiers)) AS compte,
+            (SELECT COUNT(*) FROM comptes_syscohada8 e
+              WHERE TRIM(CAST(e.compte AS CHAR)) = CONCAT(TRIM(t.compte_collectif), TRIM(t.numero_tiers)) AND COALESCE(e.piece, 0) <> 0) AS nb_ecritures
+        FROM plan_tiers t ORDER BY CONCAT(TRIM(t.compte_collectif), TRIM(t.numero_tiers))")->fetchAll();
 } catch (Throwable $e) {
     $erreur = 'Impossible d’accéder à la base de données. Vérifiez que la base mangue4 et la table plan_tiers sont présentes.';
     $tiers = [];
 }
+
+// Après un enregistrement ou une suppression : retour sur la page (un rechargement ne renvoie pas le formulaire).
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string) ($_POST['action'] ?? ''), ['save_tier', 'delete_tier'], true)) {
+    if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    $_SESSION['plan_tiers_erreur'] = $erreur;
+    $_SESSION['plan_tiers_success'] = $success;
+    header('Location: plan_tiers.php', true, 303);
+    exit;
+}
+
+// Nombre de chiffres du numéro de tiers (longueur des comptes de l'exercice moins les 4 chiffres du collectif).
+$chiffresNumeroPage = dossierParametres()['longueur'] - 4;
 
 function echapper($valeur) {
     return htmlspecialchars((string) $valeur, ENT_QUOTES, 'UTF-8');
@@ -254,6 +332,16 @@ function libelleType($type) {
         .message.error { background: #fde8e8; color: #7a1c1c; border: 1px solid #e6b1b1; }
         .message.success { background: #e8f8ee; color: #1d6b39; border: 1px solid #b9dfc0; }
         .muted { color: #666; }
+        .liste-section { margin-top: 22px; background: #fff; border: 1px solid #d9d9d9; border-radius: 5px; padding: 14px; }
+        .liste-entete { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+        .liste-entete h2 { margin: 0; font-size: 18px; color: #333; }
+        .liste-entete input { min-width: 260px; min-height: 34px; border: 1px solid #b9b9b9; border-radius: 4px; padding: 6px 10px; }
+        .table-scroll { overflow-x: auto; }
+        td.code { font-weight: bold; white-space: nowrap; }
+        td.actions { white-space: nowrap; }
+        .form-suppr { display: inline; margin: 0 0 0 6px; }
+        button.action-btn { border: none; cursor: pointer; }
+        .bandeau-modif { grid-column: 1 / -1; margin: 0 0 12px; padding: 8px 12px; background: #fff6ec; border: 1px solid #f6d3ad; border-radius: 4px; color: #8a4b08; }
         @media (max-width: 900px) { .java3 { display: block; } .java4 { width: 100%; min-width: 100%; height: 60px; } }
     </style>
     <link rel="stylesheet" href="menu_principal.css?v=<?= filemtime(__DIR__ . '/menu_principal.css') ?>">
@@ -286,10 +374,14 @@ function libelleType($type) {
                 <form method="post" action="plan_tiers.php">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars((string) ($_SESSION['csrf_auth'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="action" value="save_tier">
+                    <input type="hidden" name="id_modif" id="id_modif" value="">
+                    <p id="bandeau-modif" class="bandeau-modif" hidden>Modification du tiers <strong id="modif-compte"></strong> : le numéro et le compte collectif ne changent pas.
+                        <button type="button" id="annuler-modif" class="action-btn">Annuler</button></p>
                     <div class="grid">
                         <div class="field">
-                            <label for="numero_tiers">N° tiers</label>
-                            <input id="numero_tiers" type="text" name="numero_tiers" required>
+                            <label for="numero_tiers">N° tiers (1 à <?php echo $chiffresNumeroPage; ?> chiffres)</label>
+                            <input id="numero_tiers" type="text" name="numero_tiers" required inputmode="numeric" maxlength="<?php echo $chiffresNumeroPage; ?>" data-longueur="<?php echo $chiffresNumeroPage; ?>" placeholder="Ex. 1">
+                            <small id="apercu-compte-tiers" style="color:#555"></small>
                         </div>
                         <div class="field">
                             <label for="intitule">Intitulé</label>
@@ -309,8 +401,8 @@ function libelleType($type) {
                             </select>
                         </div>
                         <div class="field">
-                            <label for="compte_collectif">Compte collectif</label>
-                            <input id="compte_collectif" type="text" name="compte_collectif" value="411" list="liste_comptes_collectifs" required autocomplete="off">
+                            <label for="compte_collectif">Compte collectif (4 chiffres)</label>
+                            <input id="compte_collectif" type="text" name="compte_collectif" value="4111" list="liste_comptes_collectifs" required autocomplete="off" inputmode="numeric" maxlength="4" pattern="4[0-9]{3}" title="Compte de tiers à 4 chiffres (ex. 4111 clients, 4011 fournisseurs)">
                             <datalist id="liste_comptes_collectifs">
                                 <?php foreach ($comptesCollectifs as $compte): ?>
                                     <?php $code = trim((string) ($compte['code'] ?? '')); ?>
@@ -343,19 +435,129 @@ function libelleType($type) {
                     (function () {
                         var type = document.getElementById('type_tiers');
                         var compte = document.getElementById('compte_collectif');
+                        var defauts = { client: '4111', fournisseur: '4011', salarie: '4211', autre: '4711' };
+                        var numero = document.getElementById('numero_tiers');
+                        var apercu = document.getElementById('apercu-compte-tiers');
+                        var longueur = parseInt(numero.getAttribute('data-longueur'), 10) || 4;
+                        function majApercu() {
+                            var c = compte.value.trim(), n = numero.value.trim();
+                            apercu.textContent = (/^4\d{3}$/.test(c) && /^\d+$/.test(n) && n.length <= longueur && parseInt(n, 10) > 0)
+                                ? 'Compte du tiers : ' + c + ('0'.repeat(longueur) + n).slice(-longueur) : '';
+                        }
                         type.addEventListener('change', function () {
                             var valeur = compte.value.trim();
-                            if (valeur === '' || valeur === '401' || valeur === '411') {
-                                if (type.value === 'fournisseur') {
-                                    compte.value = '401';
-                                } else if (type.value === 'client') {
-                                    compte.value = '411';
-                                }
+                            if (valeur === '' || Object.keys(defauts).some(function (k) { return defauts[k] === valeur; })) {
+                                compte.value = defauts[type.value] || '4111';
                             }
+                            majApercu();
                         });
+                        compte.addEventListener('input', majApercu);
+                        numero.addEventListener('input', majApercu);
                     })();
                 </script>
             </div>
+
+            <section class="liste-section" aria-labelledby="titre-tiers">
+                <div class="liste-entete">
+                    <h2 id="titre-tiers">Tiers enregistrés (<?php echo count($tiers); ?>)</h2>
+                    <input type="search" id="recherche-tiers" placeholder="Rechercher : compte, nom, type, téléphone…" aria-label="Rechercher un tiers">
+                </div>
+                <?php if ($tiers): ?>
+                    <div class="table-scroll">
+                    <table id="table-tiers">
+                        <thead>
+                            <tr><th>Compte</th><th>Intitulé</th><th>Abrégé</th><th>Type</th><th>Adresse</th><th>Téléphone</th><th>Écritures</th><th>Actions</th></tr>
+                        </thead>
+                        <tbody>
+                            <?php $typesLibelles = ['client' => 'Client', 'fournisseur' => 'Fournisseur', 'salarie' => 'Salarié', 'autre' => 'Autre']; ?>
+                            <?php foreach ($tiers as $t): ?>
+                                <tr>
+                                    <td class="code"><?php echo echapper($t['compte']); ?></td>
+                                    <td><?php echo echapper($t['intitule']); ?></td>
+                                    <td><?php echo echapper($t['abrege']); ?></td>
+                                    <td><?php echo echapper($typesLibelles[$t['type_tiers']] ?? $t['type_tiers']); ?></td>
+                                    <td><?php echo echapper($t['adresse']); ?></td>
+                                    <td><?php echo echapper($t['telephone']); ?></td>
+                                    <td style="text-align:center"><?php echo (int) $t['nb_ecritures']; ?></td>
+                                    <td class="actions">
+                                        <button type="button" class="action-btn bouton-modifier"
+                                            data-id="<?php echo (int) $t['id']; ?>"
+                                            data-compte="<?php echo echapper($t['compte']); ?>"
+                                            data-numero="<?php echo echapper($t['numero_tiers']); ?>"
+                                            data-collectif="<?php echo echapper($t['compte_collectif']); ?>"
+                                            data-intitule="<?php echo echapper($t['intitule']); ?>"
+                                            data-abrege="<?php echo echapper($t['abrege']); ?>"
+                                            data-type="<?php echo echapper($t['type_tiers']); ?>"
+                                            data-adresse="<?php echo echapper($t['adresse']); ?>"
+                                            data-telephone="<?php echo echapper($t['telephone']); ?>"
+                                            data-conditions="<?php echo echapper($t['conditions_reglement']); ?>">Modifier</button>
+                                        <?php if ((int) $t['nb_ecritures'] === 0): ?>
+                                            <form method="post" action="plan_tiers.php" class="form-suppr" onsubmit="return confirm('Supprimer le tiers <?php echo echapper($t['compte']); ?> ?');">
+                                                <input type="hidden" name="csrf_token" value="<?php echo echapper($_SESSION['csrf_auth'] ?? ''); ?>">
+                                                <input type="hidden" name="action" value="delete_tier">
+                                                <input type="hidden" name="id" value="<?php echo (int) $t['id']; ?>">
+                                                <button type="submit" class="danger">Supprimer</button>
+                                            </form>
+                                        <?php else: ?>
+                                            <span class="muted" title="Un compte qui a des écritures ne peut pas être supprimé">Utilisé</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p id="aucun-resultat-tiers" class="muted" hidden>Aucun tiers ne correspond à la recherche.</p>
+                <?php else: ?>
+                    <p class="muted">Aucun tiers enregistré pour le moment.</p>
+                <?php endif; ?>
+            </section>
+            <script>
+            (function () {
+                // Recherche instantanée dans le tableau.
+                var recherche = document.getElementById('recherche-tiers');
+                var table = document.getElementById('table-tiers');
+                if (recherche && table) {
+                    recherche.addEventListener('input', function () {
+                        var terme = recherche.value.trim().toLowerCase(), visibles = 0;
+                        table.querySelectorAll('tbody tr').forEach(function (tr) {
+                            var ok = terme === '' || tr.textContent.toLowerCase().indexOf(terme) !== -1;
+                            tr.hidden = !ok;
+                            if (ok) visibles++;
+                        });
+                        document.getElementById('aucun-resultat-tiers').hidden = visibles > 0;
+                    });
+                }
+                // « Modifier » : remplit le formulaire du haut ; numéro et collectif restent fixes.
+                var form = document.getElementById('numero_tiers').form;
+                var bandeau = document.getElementById('bandeau-modif');
+                var idModif = document.getElementById('id_modif');
+                function champ(nom) { return form.querySelector('[name="' + nom + '"]'); }
+                document.querySelectorAll('.bouton-modifier').forEach(function (bouton) {
+                    bouton.addEventListener('click', function () {
+                        var d = bouton.dataset;
+                        idModif.value = d.id;
+                        champ('numero_tiers').value = d.numero;
+                        champ('compte_collectif').value = d.collectif;
+                        champ('numero_tiers').readOnly = true;
+                        champ('compte_collectif').readOnly = true;
+                        champ('numero_tiers').removeAttribute('maxlength');
+                        champ('compte_collectif').removeAttribute('pattern');
+                        champ('intitule').value = d.intitule;
+                        champ('abrege').value = d.abrege;
+                        champ('type_tiers').value = d.type;
+                        champ('adresse').value = d.adresse;
+                        champ('telephone').value = d.telephone;
+                        champ('conditions_reglement').value = d.conditions;
+                        document.getElementById('modif-compte').textContent = d.compte;
+                        bandeau.hidden = false;
+                        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        champ('intitule').focus();
+                    });
+                });
+                document.getElementById('annuler-modif').addEventListener('click', function () { window.location.href = 'plan_tiers.php'; });
+            })();
+            </script>
 
         </main>
     </div>

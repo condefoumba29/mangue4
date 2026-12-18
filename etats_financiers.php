@@ -15,11 +15,11 @@ function efEchapper($valeur): string
 
 function efMontant($valeur): string
 {
-    $valeur = (int) round((float) $valeur);
-    if ($valeur === 0) {
+    $valeur = montantArrondi($valeur);
+    if (abs($valeur) < 0.0000001) {
         return '-';
     }
-    return ($valeur < 0 ? '-' : '') . number_format(abs($valeur), 0, ',', ' ');
+    return ($valeur < 0 ? '-' : '') . montantFormate(abs($valeur));
 }
 
 function efDate(string $date): string
@@ -56,7 +56,7 @@ function efRefImmobilisation(string $code): string
 
 // Classement d'un compte de bilan (classes 1 à 5) selon son solde (débit - crédit).
 // Renvoie [côté 'A' ou 'P', référence, colonne 'brut' | 'amort' | 'montant', montant positif dans le sens de la rubrique].
-function efClasserBilan(string $code, int $solde): array
+function efClasserBilan(string $code, float $solde): array
 {
     $debiteur = $solde >= 0;
     $actif = static fn(string $ref) => ['A', $ref, 'brut', $solde];
@@ -274,8 +274,8 @@ function efCalculer(PDO $pdo, string $debut, string $fin, array $piecesExclues, 
         GROUP BY compte");
     $stmt->execute([':fin' => $fin]);
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $ligne) {
-        $solde = (int) round((float) $ligne['d'] - (float) $ligne['c']);
-        if ($solde === 0) {
+        $solde = montantArrondi((float) $ligne['d'] - (float) $ligne['c']);
+        if ($solde == 0) {
             continue;
         }
         $code = (string) $ligne['code'];
@@ -301,9 +301,9 @@ function efCalculer(PDO $pdo, string $debut, string $fin, array $piecesExclues, 
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $ligne) {
         $code = (string) $ligne['code'];
         [$ref, $nature] = efClasserResultat($code);
-        $montant = (int) round($nature === 'charge' ? (float) $ligne['d'] - (float) $ligne['c'] : (float) $ligne['c'] - (float) $ligne['d']);
+        $montant = montantArrondi($nature === 'charge' ? (float) $ligne['d'] - (float) $ligne['c'] : (float) $ligne['c'] - (float) $ligne['d']);
         $resultat[$ref] = ($resultat[$ref] ?? 0) + $montant;
-        if ($montant !== 0) {
+        if ($montant != 0) {
             $details['resultat'][$ref][$code] = [efLibelle($libelles, $code, (string) $ligne['intitule']), $montant];
         }
     }
@@ -322,11 +322,11 @@ function efCalculer(PDO $pdo, string $debut, string $fin, array $piecesExclues, 
         FROM comptes_syscohada8
         WHERE date < :debut AND compte > 0 AND LEFT(CAST(compte AS CHAR), 1) IN ('6', '7', '8') $exclusion");
     $stmt->execute([':debut' => $debut]);
-    $resultatsAnterieurs = (int) round((float) $stmt->fetchColumn());
-    if ($resultatsAnterieurs !== 0) {
+    $resultatsAnterieurs = montantArrondi((float) $stmt->fetchColumn());
+    if ($resultatsAnterieurs != 0) {
         $passif['CH'] = ($passif['CH'] ?? 0) + $resultatsAnterieurs;
     }
-    $passif['CJ'] = ($passif['CJ'] ?? 0) + (int) $resultat['XI'];
+    $passif['CJ'] = ($passif['CJ'] ?? 0) + (float) $resultat['XI'];
 
     // Totaux.
     $totalActif = 0;
@@ -360,7 +360,7 @@ function efMouvements(PDO $pdo, string $debut, string $fin, array $piecesExclues
     $stmt->execute([':debut' => $debut, ':fin' => $fin]);
     $mouvements = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $ligne) {
-        $mouvements[(string) $ligne['code']] = ['d' => (int) round((float) $ligne['d']), 'c' => (int) round((float) $ligne['c'])];
+        $mouvements[(string) $ligne['code']] = ['d' => montantArrondi((float) $ligne['d']), 'c' => montantArrondi((float) $ligne['c'])];
     }
     return $mouvements;
 }
@@ -684,10 +684,10 @@ function efValeurPassif(array $etats, array $definition): int
     return $total;
 }
 
-$devise = $identite['devise'] !== '' ? $identite['devise'] : 'GNF';
+$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie et comptes)
 $nomEntite = $identite['denomination'] !== '' ? $identite['denomination'] : 'Entité non identifiée';
 $jeton = (string) ($_SESSION['csrf_auth'] ?? '');
-$ecartN = $etatsN ? $etatsN['total_actif'] - $etatsN['total_passif'] : 0;
+$ecartN = $etatsN ? montantArrondi($etatsN['total_actif'] - $etatsN['total_passif']) : 0;
 $ecartN1 = $etatsN1 ? $etatsN1['total_actif'] - $etatsN1['total_passif'] : 0;
 ?>
 <!DOCTYPE html>
@@ -799,7 +799,7 @@ $ecartN1 = $etatsN1 ? $etatsN1['total_actif'] - $etatsN1['total_passif'] : 0;
     </form>
     <?php if ($etatsN): ?>
       <div class="controles">
-        <span class="controle <?php echo $ecartN === 0 ? 'ok' : 'ko'; ?>"><?php echo $ecartN === 0 ? '✓ Bilan ' . $exerciceChoisi . ' équilibré (actif = passif)' : '✗ Écart actif / passif ' . $exerciceChoisi . ' : ' . efMontant($ecartN); ?></span>
+        <span class="controle <?php echo $ecartN == 0 ? 'ok' : 'ko'; ?>"><?php echo $ecartN == 0 ? '✓ Bilan ' . $exerciceChoisi . ' équilibré (actif = passif)' : '✗ Écart actif / passif ' . $exerciceChoisi . ' : ' . efMontant($ecartN); ?></span>
         <?php $resultatConcorde = (int) ($etatsN['passif']['CJ'] ?? 0) === (int) $etatsN['resultat']['XI']; ?>
         <span class="controle <?php echo $resultatConcorde ? 'ok' : 'ko'; ?>"><?php echo $resultatConcorde
             ? '✓ Résultat du bilan = résultat net du compte de résultat (' . efMontant($etatsN['resultat']['XI']) . ')'
@@ -826,7 +826,7 @@ $ecartN1 = $etatsN1 ? $etatsN1['total_actif'] - $etatsN1['total_passif'] : 0;
         <label>Activité principale<input type="text" name="activite" maxlength="150" value="<?php echo efEchapper($identite['activite']); ?>"></label>
         <label>N° d’identification fiscale<input type="text" name="identifiant_fiscal" maxlength="60" value="<?php echo efEchapper($identite['identifiant_fiscal']); ?>"></label>
         <label>N° RCCM<input type="text" name="rccm" maxlength="60" value="<?php echo efEchapper($identite['rccm']); ?>"></label>
-        <label>Monnaie<input type="text" name="devise" maxlength="10" value="<?php echo efEchapper($devise); ?>"></label>
+        <label>Monnaie<input type="text" value="<?php echo efEchapper($devise); ?>" readonly title="Monnaie de l’exercice : modifiable dans Paramètres → Monnaie et comptes"><input type="hidden" name="devise" value="<?php echo efEchapper($devise); ?>"></label>
         <div class="actions"><button class="bouton" type="submit">Enregistrer l’identification</button></div>
       </form>
     </details>

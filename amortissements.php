@@ -38,7 +38,7 @@ function echapper($valeur): string
 
 function montant($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function dateFr(string $date): string
@@ -112,7 +112,7 @@ function periodeExerciceAmort(int $numero): ?array
     return null;
 }
 
-// Plan linéaire au prorata des jours, par exercice comptable, en montants entiers : la dernière dotation
+// Plan linéaire au prorata des jours, par exercice comptable, arrondi à la précision de la monnaie : la dernière dotation
 // absorbe les arrondis, de sorte que le total des dotations est exactement égal à la base amortissable.
 // Chaque dotation est passée à la date de fin de son exercice.
 function calculerPlanAmortissement(array $immobilisation): array
@@ -120,8 +120,8 @@ function calculerPlanAmortissement(array $immobilisation): array
     $dateDebut = new DateTimeImmutable((string) $immobilisation['date_mise_service']);
     $duree = max(1, (int) $immobilisation['duree_annees']);
     $dateFinExclusive = $dateDebut->modify('+' . $duree . ' years');
-    $origine = (int) round((float) $immobilisation['valeur_origine']);
-    $base = $origine - (int) round((float) $immobilisation['valeur_residuelle']);
+    $origine = montantArrondi((float) $immobilisation['valeur_origine']);
+    $base = $origine - montantArrondi((float) $immobilisation['valeur_residuelle']);
     $joursTotal = max(1, (int) $dateDebut->diff($dateFinExclusive)->days);
     $lignes = [];
     foreach (periodesExercices($dateDebut, $dateFinExclusive) as [$numero, $debutPeriode, $finPeriodeExclusive]) {
@@ -136,9 +136,9 @@ function calculerPlanAmortissement(array $immobilisation): array
     $plan = [];
     foreach ($lignes as $index => [$numero, $debut, $finExclusive, $debutPeriode, $finPeriodeExclusive]) {
         $jours = (int) $debut->diff($finExclusive)->days;
-        $dotation = $index === count($lignes) - 1 ? $base - $cumul : (int) round($base * $jours / $joursTotal);
-        $dotation = max(0, min($dotation, $base - $cumul));
-        $cumul += $dotation;
+        $dotation = $index === count($lignes) - 1 ? montantArrondi($base - $cumul) : montantArrondi($base * $jours / $joursTotal);
+        $dotation = max(0, min($dotation, montantArrondi($base - $cumul)));
+        $cumul = montantArrondi($cumul + $dotation);
         $plan[$numero] = [
             'annee' => $numero,
             'debut' => $debut->format('d/m/Y'),
@@ -148,14 +148,14 @@ function calculerPlanAmortissement(array $immobilisation): array
             'jours' => $jours,
             'dotation' => $dotation,
             'cumule' => $cumul,
-            'vnc' => $origine - $cumul,
+            'vnc' => montantArrondi($origine - $cumul),
         ];
     }
     return $plan;
 }
 
 // Passe la dotation d'un exercice pour une immobilisation (dans une transaction ouverte). Renvoie le n° de pièce.
-function comptabiliserDotation(PDO $pdo, array $immobilisation, int $annee, int $dotation, array $libelles, string $date): int
+function comptabiliserDotation(PDO $pdo, array $immobilisation, int $annee, float $dotation, array $libelles, string $date): int
 {
     // Passée à la date de fin de l'exercice ($date).
     $piece = prochainNumeroPiece($pdo);
@@ -214,7 +214,7 @@ function imputerDotationsDues(PDO $pdo, array $immobilisations, array $libelles,
                 $closIgnores[$annee] = true;
                 continue;
             }
-            comptabiliserDotation($pdo, $immobilisation, $annee, (int) $ligne['dotation'], $libelles, $ligne['date_fin_exercice']);
+            comptabiliserDotation($pdo, $immobilisation, $annee, (float) $ligne['dotation'], $libelles, $ligne['date_fin_exercice']);
             $passees++;
         }
     }
@@ -257,7 +257,7 @@ try {
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
         immobilisation_id INT UNSIGNED NOT NULL,
         exercice SMALLINT UNSIGNED NOT NULL,
-        montant BIGINT NOT NULL DEFAULT 0,
+        montant DECIMAL(18,2) NOT NULL DEFAULT 0,
         piece INT NULL,
         statut VARCHAR(20) NOT NULL DEFAULT 'comptabilisee',
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -302,9 +302,8 @@ try {
                 $saisie[$champ] = trim((string) ($_POST[$champ] ?? ''));
             }
             $date = DateTimeImmutable::createFromFormat('!Y-m-d', $saisie['date_mise_service']);
-            $entier = static fn(string $v) => preg_match('/^\d{1,13}$/', str_replace([' ', "\u{00A0}"], '', $v)) ? (int) str_replace([' ', "\u{00A0}"], '', $v) : null;
-            $origine = $entier($saisie['valeur_origine']);
-            $residuelle = $saisie['valeur_residuelle'] === '' ? 0 : $entier($saisie['valeur_residuelle']);
+            $origine = montantSaisi($saisie['valeur_origine']);
+            $residuelle = $saisie['valeur_residuelle'] === '' ? 0.0 : montantSaisi($saisie['valeur_residuelle']);
             $duree = filter_var($saisie['duree_annees'], FILTER_VALIDATE_INT);
             if ($saisie['designation'] === '' || mb_strlen($saisie['designation']) > 180) {
                 throw new RuntimeException('La désignation est obligatoire (180 caractères au plus).');
@@ -313,7 +312,7 @@ try {
                 throw new RuntimeException('Saisissez une date de mise en service valide.');
             }
             if ($origine === null || $origine <= 0 || $residuelle === null || $residuelle >= $origine) {
-                throw new RuntimeException('La valeur d’origine doit être un montant entier positif, et la valeur résiduelle lui être inférieure.');
+                throw new RuntimeException('La valeur d’origine doit être un montant positif, et la valeur résiduelle lui être inférieure.');
             }
             if ($duree === false || $duree < 1 || $duree > 100) {
                 throw new RuntimeException('La durée d’utilisation doit être comprise entre 1 et 100 ans.');
@@ -567,10 +566,10 @@ foreach ($immobilisations as $immobilisation) {
         <input type="number" name="duree_annees" min="1" max="100" step="1" required value="<?php echo echapper($saisie['duree_annees']); ?>">
       </label>
       <label>Valeur d’origine
-        <input type="number" name="valeur_origine" min="1" step="1" required value="<?php echo echapper($saisie['valeur_origine']); ?>" placeholder="GNF">
+        <input type="number" name="valeur_origine" min="0" step="<?php echo montantPas(); ?>" required value="<?php echo echapper($saisie['valeur_origine']); ?>" placeholder="<?php echo echapper(monnaieDevise()); ?>">
       </label>
       <label>Valeur résiduelle
-        <input type="number" name="valeur_residuelle" min="0" step="1" value="<?php echo echapper($saisie['valeur_residuelle']); ?>">
+        <input type="number" name="valeur_residuelle" min="0" step="<?php echo montantPas(); ?>" value="<?php echo echapper($saisie['valeur_residuelle']); ?>">
       </label>
       <label>Compte d’immobilisation
         <input type="text" name="compte_immobilisation" id="compte_immobilisation" list="comptes-immo" inputmode="numeric" pattern="[0-9]{2,12}" required value="<?php echo echapper($saisie['compte_immobilisation']); ?>">

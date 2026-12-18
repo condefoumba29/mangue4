@@ -180,9 +180,9 @@ foreach($goyave1 as $goyave2){
             ?>
                 <tr class="total-compte">
                     <td colspan="4">Totaux et solde du compte <?php echo htmlspecialchars((string) $compte_courant, ENT_QUOTES, 'UTF-8'); ?></td>
-                    <td><?php echo number_format($total_debit_compte, 0, ',', ' '); ?></td>
-                    <td><?php echo number_format($total_credit_compte, 0, ',', ' '); ?></td>
-                    <td><?php echo number_format($solde_progressif, 0, ',', ' '); ?></td>
+                    <td><?php echo montantFormate($total_debit_compte); ?></td>
+                    <td><?php echo montantFormate($total_credit_compte); ?></td>
+                    <td><?php echo montantFormate($solde_progressif); ?></td>
                 </tr>
             <?php
         }
@@ -215,7 +215,7 @@ foreach($goyave1 as $goyave2){
                     <td><?php echo htmlspecialchars((string) $goyave2->libelle_piece, ENT_QUOTES, 'UTF-8'); ?></td>
                     <td><?php echo montantDebitCreditAffichage($debit); ?></td>
                     <td><?php echo montantDebitCreditAffichage($credit); ?></td>
-                    <td><?php echo number_format($solde_progressif, 0, ',', ' '); ?></td>
+                    <td><?php echo montantFormate($solde_progressif); ?></td>
 
 
                     
@@ -235,9 +235,9 @@ foreach($goyave1 as $goyave2){
                 ?>
                 <tr class="total-compte">
                     <td colspan="4">Totaux et solde du compte <?php echo htmlspecialchars((string) $compte_courant, ENT_QUOTES, 'UTF-8'); ?></td>
-                    <td><?php echo number_format($total_debit_compte, 0, ',', ' '); ?></td>
-                    <td><?php echo number_format($total_credit_compte, 0, ',', ' '); ?></td>
-                    <td><?php echo number_format($solde_progressif, 0, ',', ' '); ?></td>
+                    <td><?php echo montantFormate($total_debit_compte); ?></td>
+                    <td><?php echo montantFormate($total_credit_compte); ?></td>
+                    <td><?php echo montantFormate($solde_progressif); ?></td>
                 </tr>
                 <?php } ?>
                 

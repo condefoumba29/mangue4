@@ -124,7 +124,7 @@ if(isset($_POST['enregistrer'])){
 
     if (
         (int) $totaux['nombre_ecritures'] > 0 &&
-        (int) $totaux['debit_java'] === (int) $totaux['credit_java']
+        montantsEgaux($totaux['debit_java'], $totaux['credit_java'])
     ) {
         // Pièce terminée : on libère la session. Le numéro suivant ne sera attribué qu'à la première ligne
         // de la prochaine pièce (aucune ligne « marque » n'est plus ajoutée dans la table des écritures).
@@ -166,7 +166,7 @@ function echapperSaisie($valeur): string
 
 function montantSaisie($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 ?><!DOCTYPE html>
@@ -451,8 +451,8 @@ function montantSaisie($valeur): string
                     <td><?php echo echapperSaisie($mangue2->piece); ?></td>
                     <td class="compte-num"><?php echo echapperSaisie($mangue2->compte); ?></td>
                     <td><?php echo echapperSaisie($mangue2->intitule_compte); ?></td>
-                    <td class="nombre"><?php echo montantDebitCreditAffichage($mangue2->debit, 0); ?></td>
-                    <td class="nombre"><?php echo montantDebitCreditAffichage($mangue2->credit, 0); ?></td>
+                    <td class="nombre"><?php echo montantDebitCreditAffichage($mangue2->debit); ?></td>
+                    <td class="nombre"><?php echo montantDebitCreditAffichage($mangue2->credit); ?></td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>

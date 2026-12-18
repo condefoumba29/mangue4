@@ -289,20 +289,20 @@ Balance des comptes
                 <tr>
                    <td><?php echo htmlspecialchars((string) $goyave2->compte, ENT_QUOTES, 'UTF-8'); ?></td>
                    <td><?php echo htmlspecialchars((string) $goyave2->libelle, ENT_QUOTES, 'UTF-8'); ?></td>
-                    <td><?php echo number_format((float) $goyave2->balance_debit, 0, ',', ' '); ?></td>
-                  <td><?php echo number_format((float) $goyave2->balance_credit, 0, ',', ' '); ?></td>
-                   <td><?php echo $soldeDebiteur > 0 ? number_format($soldeDebiteur, 0, ',', ' ') : ''; ?></td>
-                   <td><?php echo $soldeCrediteur > 0 ? number_format($soldeCrediteur, 0, ',', ' ') : ''; ?></td>
+                    <td><?php echo montantFormate((float) $goyave2->balance_debit); ?></td>
+                  <td><?php echo montantFormate((float) $goyave2->balance_credit); ?></td>
+                   <td><?php echo $soldeDebiteur > 0 ? montantFormate($soldeDebiteur) : ''; ?></td>
+                   <td><?php echo $soldeCrediteur > 0 ? montantFormate($soldeCrediteur) : ''; ?></td>
                 </tr>
                 <?php endforeach; ?>
             </tbody>
             <tfoot>
                 <tr>
                     <th colspan="2">Totaux</th>
-                    <th><?php echo number_format((float) $totauxBalance->total_debit, 0, ',', ' '); ?></th>
-                    <th><?php echo number_format((float) $totauxBalance->total_credit, 0, ',', ' '); ?></th>
-                    <th><?php echo number_format((float) $totauxBalance->total_solde_debiteur, 0, ',', ' '); ?></th>
-                    <th><?php echo number_format((float) $totauxBalance->total_solde_crediteur, 0, ',', ' '); ?></th>
+                    <th><?php echo montantFormate((float) $totauxBalance->total_debit); ?></th>
+                    <th><?php echo montantFormate((float) $totauxBalance->total_credit); ?></th>
+                    <th><?php echo montantFormate((float) $totauxBalance->total_solde_debiteur); ?></th>
+                    <th><?php echo montantFormate((float) $totauxBalance->total_solde_crediteur); ?></th>
                 </tr>
             </tfoot>
         </table>

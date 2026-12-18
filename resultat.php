@@ -27,7 +27,7 @@ function echapperResultat($valeur)
 
 function montantResultat($valeur)
 {
-	return number_format((float) $valeur, 0, ',', ' ');
+	return montantFormate((float) $valeur);
 }
 
 try {

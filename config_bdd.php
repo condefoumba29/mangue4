@@ -29,3 +29,6 @@ if (!defined('BDD_HOTE')) {
 
 // Journal d’audit : identité transmise à la base et déclencheurs de traçabilité.
 require_once __DIR__ . '/audit.php';
+
+// Monnaie, décimales et longueur des comptes (réglages de l’exercice).
+require_once __DIR__ . '/monnaie.php';

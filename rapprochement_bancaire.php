@@ -23,14 +23,10 @@ function rapproCompteValide(string $compte): bool
         && in_array(substr($compte, 0, 2), TRESO_COMPTES_BANCAIRES, true);
 }
 
-// Montant saisi en GNF (entier, négatif accepté pour un découvert), sinon null.
-function rapproMontantSaisi(string $texte): ?int
+// Montant saisi dans la monnaie de l'exercice (négatif accepté pour un découvert), sinon null.
+function rapproMontantSaisi(string $texte): ?float
 {
-    $texte = str_replace([' ', "\u{00A0}", "\u{202F}"], '', trim($texte));
-    if (!preg_match('/^-?\d{1,15}$/', $texte)) {
-        return null;
-    }
-    return (int) $texte;
+    return montantSaisi($texte);
 }
 
 function rapproCharger(PDO $pdo, int $id): ?array
@@ -173,11 +169,11 @@ try {
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
         compte VARCHAR(20) NOT NULL,
         date_releve DATE NOT NULL,
-        solde_releve BIGINT NOT NULL,
+        solde_releve DECIMAL(18,2) NOT NULL,
         statut VARCHAR(10) NOT NULL DEFAULT 'en_cours',
-        solde_comptable BIGINT NULL,
-        debits_non_pointes BIGINT NULL,
-        credits_non_pointes BIGINT NULL,
+        solde_comptable DECIMAL(18,2) NULL,
+        debits_non_pointes DECIMAL(18,2) NULL,
+        credits_non_pointes DECIMAL(18,2) NULL,
         utilisateur_id INT UNSIGNED NULL,
         valide_par INT UNSIGNED NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -194,8 +190,8 @@ try {
         date_ecriture DATE NULL,
         piece INT NULL,
         libelle VARCHAR(255) NOT NULL DEFAULT '',
-        debit BIGINT NOT NULL DEFAULT 0,
-        credit BIGINT NOT NULL DEFAULT 0,
+        debit DECIMAL(18,2) NOT NULL DEFAULT 0,
+        credit DECIMAL(18,2) NOT NULL DEFAULT 0,
         pointe_le TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (ecriture_id),
         KEY idx_pointage_rappro (rapprochement_id),
@@ -216,7 +212,7 @@ try {
                 rapproRediriger($compte, '', $message);
             }
             if ($solde === null) {
-                rapproRediriger($compte, '', 'Saisissez le solde du relevé en GNF (nombre entier, négatif en cas de découvert).');
+                rapproRediriger($compte, '', 'Saisissez le solde du relevé en ' . monnaieDevise() . ' (négatif en cas de découvert).');
             }
             if (rapproEnCours($pdo, $compte)) {
                 rapproRediriger($compte, '', 'Un rapprochement est déjà en cours pour ce compte : terminez-le ou supprimez-le.');
@@ -268,7 +264,7 @@ try {
                 rapproRediriger($compte, '', $message);
             }
             if ($solde === null) {
-                rapproRediriger($compte, '', 'Saisissez le solde du relevé en GNF (nombre entier, négatif en cas de découvert).');
+                rapproRediriger($compte, '', 'Saisissez le solde du relevé en ' . monnaieDevise() . ' (négatif en cas de découvert).');
             }
             $pdo->beginTransaction();
             $pdo->prepare('UPDATE rapprochements_bancaires SET date_releve = :date, solde_releve = :solde WHERE id = :id')
@@ -313,15 +309,15 @@ try {
                     ':date' => $ecriture['date'],
                     ':piece' => $ecriture['piece'] !== null ? (int) $ecriture['piece'] : null,
                     ':libelle' => mb_substr(trim((string) $ecriture['libelle_piece']), 0, 255),
-                    ':debit' => (int) $ecriture['debit'],
-                    ':credit' => (int) $ecriture['credit'],
+                    ':debit' => (float) $ecriture['debit'],
+                    ':credit' => (float) $ecriture['credit'],
                 ]);
                 $nombre++;
             }
 
             if (!empty($_POST['valider'])) {
                 $etatValidation = rapproEtat($pdo, $rappro);
-                if (abs($etatValidation['ecart']) >= 0.5) {
+                if (!montantsEgaux($etatValidation['ecart'], 0)) {
                     $pdo->commit();
                     rapproRediriger($compte, '', 'Pointage enregistré (' . $nombre . ' écriture(s)), mais le rapprochement ne peut pas être validé : il reste un écart de '
                         . tresoMontant($etatValidation['ecart']) . ' avec le relevé.');
@@ -330,9 +326,9 @@ try {
                                solde_comptable = :solde, debits_non_pointes = :debits, credits_non_pointes = :credits WHERE id = :id")
                     ->execute([
                         ':utilisateur' => (int) ($_SESSION['utilisateur_id'] ?? 0) ?: null,
-                        ':solde' => (int) round($etatValidation['solde_comptable']),
-                        ':debits' => (int) round($etatValidation['debits_non_pointes']),
-                        ':credits' => (int) round($etatValidation['credits_non_pointes']),
+                        ':solde' => montantArrondi($etatValidation['solde_comptable']),
+                        ':debits' => montantArrondi($etatValidation['debits_non_pointes']),
+                        ':credits' => montantArrondi($etatValidation['credits_non_pointes']),
                         ':id' => $id,
                     ]);
                 $pdo->commit();
@@ -585,8 +581,8 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
                             <label>Date du relevé
                                 <input type="date" name="date_releve" max="<?php echo tresoEchapper(date('Y-m-d')); ?>" value="<?php echo tresoEchapper(date('Y-m-d')); ?>" required>
                             </label>
-                            <label>Solde du relevé (GNF, négatif si découvert)
-                                <input type="text" name="solde_releve" inputmode="numeric" pattern="-?[0-9 ]+" placeholder="Ex. 1 250 000" required autocomplete="off">
+                            <label>Solde du relevé (<?php echo htmlspecialchars(monnaieDevise()); ?>, négatif si découvert)
+                                <input type="text" name="solde_releve" inputmode="decimal" pattern="-?[0-9 ]+([,.][0-9]+)?" placeholder="Ex. 1 250 000" required autocomplete="off">
                             </label>
                             <button type="submit" class="btn principal">Commencer le rapprochement</button>
                         </form>
@@ -603,15 +599,15 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
                             <label>Date du relevé
                                 <input type="date" name="date_releve" max="<?php echo tresoEchapper(date('Y-m-d')); ?>" value="<?php echo tresoEchapper((string) $enCours['date_releve']); ?>" required>
                             </label>
-                            <label>Solde du relevé (GNF)
-                                <input type="text" name="solde_releve" inputmode="numeric" pattern="-?[0-9 ]+" value="<?php echo (int) $enCours['solde_releve']; ?>" required autocomplete="off">
+                            <label>Solde du relevé (<?php echo htmlspecialchars(monnaieDevise()); ?>)
+                                <input type="text" name="solde_releve" inputmode="decimal" pattern="-?[0-9 ]+([,.][0-9]+)?" value="<?php echo (float) $enCours['solde_releve']; ?>" required autocomplete="off">
                             </label>
                             <button type="submit" class="btn contour">Modifier le relevé</button>
                         </form>
 
                         <?php if ($etat !== null): ?>
                             <?php
-                            $ecartNul = abs($etat['ecart']) < 0.5;
+                            $ecartNul = montantsEgaux($etat['ecart'], 0);
                             // L'écart reste vide tant qu'aucune écriture n'est cochée.
                             $ecartVide = (int) $etat['nb_pointees'] === 0;
                             ?>
@@ -655,14 +651,14 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
                                                     <?php $pointee = (int) $ecriture['rapprochement_id'] === (int) $enCours['id']; ?>
                                                     <tr class="<?php echo $pointee ? 'pointee' : ''; ?>">
                                                         <td class="centre"><input type="checkbox" class="case-pointage" name="pointees[]" value="<?php echo (int) $ecriture['id']; ?>"
-                                                            data-debit="<?php echo (int) $ecriture['debit']; ?>" data-credit="<?php echo (int) $ecriture['credit']; ?>"
+                                                            data-debit="<?php echo (float) $ecriture['debit']; ?>" data-credit="<?php echo (float) $ecriture['credit']; ?>"
                                                             aria-label="Pointer la pièce <?php echo (int) $ecriture['piece']; ?>"<?php echo $pointee ? ' checked' : ''; ?>></td>
                                                         <td class="gauche"><?php echo tresoEchapper(tresoDateFr((string) $ecriture['date'])); ?></td>
                                                         <td><?php echo (int) $ecriture['piece']; ?></td>
                                                         <td class="gauche"><?php echo tresoEchapper((string) $ecriture['type_journal']); ?></td>
                                                         <td class="gauche"><?php echo tresoEchapper((string) $ecriture['libelle_piece']); ?></td>
-                                                        <td><?php echo (int) $ecriture['debit'] !== 0 ? tresoMontant($ecriture['debit']) : ''; ?></td>
-                                                        <td><?php echo (int) $ecriture['credit'] !== 0 ? tresoMontant($ecriture['credit']) : ''; ?></td>
+                                                        <td><?php echo abs((float) $ecriture['debit']) > 0.0000001 ? tresoMontant($ecriture['debit']) : ''; ?></td>
+                                                        <td><?php echo abs((float) $ecriture['credit']) > 0.0000001 ? tresoMontant($ecriture['credit']) : ''; ?></td>
                                                     </tr>
                                                 <?php endforeach; ?>
                                             </tbody>
@@ -742,13 +738,13 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
                                     <thead><tr><th class="gauche">Date</th><th>Pièce</th><th class="gauche">Libellé</th><th>Débit</th><th>Crédit</th></tr></thead>
                                     <tbody>
                                         <?php $totalDebit = 0; $totalCredit = 0; ?>
-                                        <?php foreach ($detailLignes as $ligne): $totalDebit += (int) $ligne['debit']; $totalCredit += (int) $ligne['credit']; ?>
+                                        <?php foreach ($detailLignes as $ligne): $totalDebit += (float) $ligne['debit']; $totalCredit += (float) $ligne['credit']; ?>
                                             <tr>
                                                 <td class="gauche"><?php echo tresoEchapper(tresoDateFr((string) $ligne['date_ecriture'])); ?></td>
                                                 <td><?php echo $ligne['piece'] !== null ? (int) $ligne['piece'] : ''; ?></td>
                                                 <td class="gauche"><?php echo tresoEchapper((string) $ligne['libelle']); ?></td>
-                                                <td><?php echo (int) $ligne['debit'] !== 0 ? tresoMontant($ligne['debit']) : ''; ?></td>
-                                                <td><?php echo (int) $ligne['credit'] !== 0 ? tresoMontant($ligne['credit']) : ''; ?></td>
+                                                <td><?php echo abs((float) $ligne['debit']) > 0.0000001 ? tresoMontant($ligne['debit']) : ''; ?></td>
+                                                <td><?php echo abs((float) $ligne['credit']) > 0.0000001 ? tresoMontant($ligne['credit']) : ''; ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                         <tr class="total"><td class="gauche" colspan="3">Total pointé</td><td><?php echo tresoMontant($totalDebit); ?></td><td><?php echo tresoMontant($totalCredit); ?></td></tr>
@@ -764,6 +760,8 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
     </div>
 </div>
 <script>
+var DECIMALES = <?php echo (int) monnaieDecimales(); ?>;
+<script>
 (function () {
     var etat = document.getElementById('etat-direct');
     if (!etat) { return; }
@@ -772,7 +770,7 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
     var cases = Array.prototype.slice.call(document.querySelectorAll('input.case-pointage'));
     var tout = document.getElementById('tout-pointer');
     function format(valeur) {
-        return Math.round(valeur).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+        return Number(valeur).toLocaleString('fr-FR', { minimumFractionDigits: DECIMALES, maximumFractionDigits: DECIMALES });
     }
     function ecrire(id, valeur) {
         var element = document.getElementById(id);
@@ -798,7 +796,7 @@ $libelleCompte = $compte !== '' ? trim($compte . ' ' . ($comptesBancaires[$compt
         ecrire('theorique', format(theorique));
         // L'écart reste vide (et neutre) tant qu'aucune écriture n'est cochée.
         var vide = cochees === 0;
-        var nul = Math.abs(ecart) < 0.5;
+        var nul = Math.abs(ecart) < 0.5 / Math.pow(10, DECIMALES);
         ecrire('ecart', vide ? '' : format(ecart));
         ecrire('nb-pointees', String(cochees));
         var bloc = document.getElementById('bloc-ecart');

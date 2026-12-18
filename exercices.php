@@ -73,6 +73,7 @@ try {
         resultat_net DECIMAL(15,2) NOT NULL DEFAULT 0, piece_cloture INT NULL, piece_ouverture INT NOT NULL,
         utilisateur_id BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (exercice)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    monnaieInstallerColonnes($pdo);
     if (!isset($_SESSION['csrf_exercices'])) {
         $_SESSION['csrf_exercices'] = bin2hex(random_bytes(32));
     }
@@ -92,7 +93,16 @@ try {
                 'libelle' => trim((string) ($_POST['libelle'] ?? '')),
                 'date_debut' => trim((string) ($_POST['date_debut'] ?? '')),
                 'date_fin' => trim((string) ($_POST['date_fin'] ?? '')),
+                'devise' => strtoupper(trim((string) ($_POST['devise'] ?? ''))),
+                'longueur_comptes' => (int) ($_POST['longueur_comptes'] ?? 0),
             ];
+            $monnaies = monnaieListe();
+            if (!isset($monnaies[$saisie['devise']])) {
+                throw new RuntimeException('Choisissez la monnaie de tenue des comptes dans la liste.');
+            }
+            if (!in_array($saisie['longueur_comptes'], monnaieLongueursComptes(), true)) {
+                throw new RuntimeException('Choisissez la longueur des comptes : 6 ou 8 chiffres.');
+            }
             $debut = DateTimeImmutable::createFromFormat('!Y-m-d', $saisie['date_debut']);
             $fin = DateTimeImmutable::createFromFormat('!Y-m-d', $saisie['date_fin']);
             if (!$debut || $debut->format('Y-m-d') !== $saisie['date_debut'] || !$fin || $fin->format('Y-m-d') !== $saisie['date_fin']) {
@@ -145,9 +155,16 @@ try {
             if (mb_strlen($libelle) > 100) {
                 throw new RuntimeException('Le libellé ne doit pas dépasser 100 caractères.');
             }
-            $pdo->prepare('INSERT INTO exercices_periodes (exercice, libelle, date_debut, date_fin) VALUES (:exercice, :libelle, :debut, :fin)')
-                ->execute([':exercice' => $annee, ':libelle' => $libelle, ':debut' => $saisie['date_debut'], ':fin' => $saisie['date_fin']]);
-            $message = 'Exercice « ' . $libelle . ' » créé : du ' . $debut->format('d/m/Y') . ' au ' . $fin->format('d/m/Y') . '.';
+            $pdo->prepare('INSERT INTO exercices_periodes (exercice, libelle, date_debut, date_fin, devise, decimales, longueur_comptes)
+                VALUES (:exercice, :libelle, :debut, :fin, :devise, :decimales, :longueur)')
+                ->execute([
+                    ':exercice' => $annee, ':libelle' => $libelle, ':debut' => $saisie['date_debut'], ':fin' => $saisie['date_fin'],
+                    ':devise' => $saisie['devise'], ':decimales' => $monnaies[$saisie['devise']][1], ':longueur' => $saisie['longueur_comptes'],
+                ]);
+            $message = 'Exercice « ' . $libelle . ' » créé : du ' . $debut->format('d/m/Y') . ' au ' . $fin->format('d/m/Y')
+                . ', tenu en ' . $monnaies[$saisie['devise']][0] . ' (' . $saisie['devise'] . ', '
+                . ($monnaies[$saisie['devise']][1] === 0 ? 'sans décimales' : $monnaies[$saisie['devise']][1] . ' décimales')
+                . '), comptes à ' . $saisie['longueur_comptes'] . ' chiffres.';
             if ($premier) {
                 $stmt = $pdo->prepare('SELECT COUNT(*) FROM comptes_syscohada8 WHERE date IS NOT NULL AND date < :debut');
                 $stmt->execute([':debut' => $saisie['date_debut']]);
@@ -156,6 +173,10 @@ try {
                     $message .= ' Attention : ' . $anterieures . ' écriture(s) sont datées avant le début de ce premier exercice.';
                 }
             }
+        } elseif ($action === 'reglages') {
+            // Monnaie et longueur des comptes d'un exercice non clôturé.
+            $message = monnaieModifierReglages($pdo, (int) ($_POST['id'] ?? 0),
+                (string) ($_POST['devise'] ?? ''), (int) ($_POST['longueur_comptes'] ?? 0));
         } elseif ($action === 'supprimer') {
             $id = (int) ($_POST['id'] ?? 0);
             $dernier = $exercices ? end($exercices) : null;
@@ -222,11 +243,16 @@ foreach ($exercices as $exercice) {
 $proposition = proposerExercice($exercices, $aujourdhui);
 $ouvertureProposition = $proposition['debut']->modify('-' . DELAI_PREPARATION_MOIS . ' months');
 $propositionPossible = $proposition['premier'] || $aujourdhui >= $ouvertureProposition;
+// Monnaie et longueur proposées : celles du dernier exercice (sinon franc guinéen, 8 chiffres).
+$dernierExercice = $exercices ? end($exercices) : null;
 $valeurs = $saisie ?? [
     'libelle' => 'Exercice ' . $proposition['fin']->format('Y'),
     'date_debut' => $proposition['debut']->format('Y-m-d'),
     'date_fin' => $proposition['fin']->format('Y-m-d'),
+    'devise' => (string) ($dernierExercice['devise'] ?? 'GNF'),
+    'longueur_comptes' => (int) ($dernierExercice['longueur_comptes'] ?? 8),
 ];
+$monnaiesDisponibles = monnaieListe();
 $aucunExerciceCouvreAujourdhui = $exerciceEnCours === null;
 ?>
 <!DOCTYPE html>
@@ -244,9 +270,9 @@ $aucunExerciceCouvreAujourdhui = $exerciceEnCours === null;
   .exo-card h1, .exo-card h2 { margin: 0 0 10px; color: #333; }
   .exo-card p { color: #555; line-height: 1.55; }
   .exo-aujourdhui { color: #444; font-size: 15px; }
-  .exo-form { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 14px; align-items: end; margin-top: 16px; }
+  .exo-form { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; align-items: end; margin-top: 16px; }
   .exo-form label { display: grid; gap: 6px; font-weight: 600; color: #444; }
-  .exo-form input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #aaa; border-radius: 4px; background: #fff; font: inherit; }
+  .exo-form input, .exo-form select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #aaa; border-radius: 4px; background: #fff; font: inherit; }
   .exo-form .resume { grid-column: 1 / -1; color: #555; font-size: 14px; }
   .bouton { min-height: 40px; padding: 9px 18px; border: 1px solid #d9690b; border-radius: 4px; background: #f28c1b; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
   .bouton:hover { background: #d9690b; }
@@ -270,6 +296,9 @@ $aucunExerciceCouvreAujourdhui = $exerciceEnCours === null;
   .etat.retard { background: #f6e5e5; color: #832d2d; }
   .etat.clos { background: #e7e7e7; color: #555; }
   .table-scroll { overflow-x: auto; }
+  .exo-reglages { display: flex; gap: 6px; align-items: center; margin: 0; }
+  .exo-reglages select[name="devise"] { max-width: 150px; }
+  .exo-reglages select { min-height: 32px; padding: 4px 6px; border: 1px solid #aaa; border-radius: 4px; background: #fff; font: inherit; font-size: 13px; }
   .empty { padding: 20px; border: 1px dashed #aaa; background: #fff; color: #666; text-align: center; }
   @media (max-width: 800px) { .exo-wrap { width: calc(100% - 20px); margin-top: 16px; } .exo-card { padding: 17px; } .exo-form { grid-template-columns: 1fr; } }
 </style>
@@ -324,6 +353,22 @@ $aucunExerciceCouvreAujourdhui = $exerciceEnCours === null;
         <label>Date de fin
           <input type="date" name="date_fin" id="date_fin" value="<?php echo echapperExo($valeurs['date_fin']); ?>" required>
         </label>
+        <label>Monnaie de tenue des comptes
+          <select name="devise" required>
+            <?php foreach ($monnaiesDisponibles as $code => [$nomMonnaie, $decimalesMonnaie]): ?>
+              <option value="<?php echo echapperExo($code); ?>" <?php echo $valeurs['devise'] === $code ? 'selected' : ''; ?>>
+                <?php echo echapperExo($code . ' — ' . $nomMonnaie . ($decimalesMonnaie === 0 ? ' (sans décimales)' : ' (' . $decimalesMonnaie . ' décimales)')); ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <label>Longueur des comptes
+          <select name="longueur_comptes" required>
+            <?php foreach (monnaieLongueursComptes() as $longueurPossible): ?>
+              <option value="<?php echo $longueurPossible; ?>" <?php echo (int) $valeurs['longueur_comptes'] === $longueurPossible ? 'selected' : ''; ?>><?php echo $longueurPossible; ?> chiffres<?php echo $longueurPossible === 6 ? ' (ex. 601100)' : ' (ex. 60110000)'; ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
         <button class="bouton" type="submit">Créer l’exercice</button>
         <div class="resume" id="resume"></div>
       </form>
@@ -337,7 +382,7 @@ $aucunExerciceCouvreAujourdhui = $exerciceEnCours === null;
     <?php else: ?>
       <div class="table-scroll">
         <table class="exo-table">
-          <thead><tr><th>Exercice</th><th>Libellé</th><th>Début</th><th>Fin</th><th class="num">Durée</th><th>État</th><th></th></tr></thead>
+          <thead><tr><th>Exercice</th><th>Libellé</th><th>Début</th><th>Fin</th><th class="num">Durée</th><th>Monnaie</th><th>Comptes</th><th>État</th><th></th></tr></thead>
           <tbody>
           <?php foreach ($lignes as $index => $ligne): $dernier = $index === count($lignes) - 1; ?>
             <tr class="<?php echo $ligne['etat'][1] === 'encours' ? 'ligne-encours' : ''; ?>">
@@ -346,6 +391,30 @@ $aucunExerciceCouvreAujourdhui = $exerciceEnCours === null;
               <td><?php echo echapperExo(dateExo($ligne['date_debut'])); ?></td>
               <td><?php echo echapperExo(dateExo($ligne['date_fin'])); ?></td>
               <td class="num"><?php echo (int) $ligne['duree_mois']; ?> mois (<?php echo (int) $ligne['duree_jours']; ?> j)</td>
+              <?php $codeMonnaie = (string) ($ligne['devise'] ?? 'GNF'); $longueurLigne = (int) ($ligne['longueur_comptes'] ?? 8); ?>
+              <?php if ($ligne['etat'][1] === 'clos'): ?>
+                <td><?php echo echapperExo($codeMonnaie . ' — ' . ($monnaiesDisponibles[$codeMonnaie][0] ?? $codeMonnaie)); ?></td>
+                <td><?php echo $longueurLigne; ?> chiffres</td>
+              <?php else: ?>
+                <td colspan="2">
+                  <form method="post" class="exo-reglages">
+                    <input type="hidden" name="csrf_token" value="<?php echo echapperExo($_SESSION['csrf_exercices'] ?? ''); ?>">
+                    <input type="hidden" name="action" value="reglages">
+                    <input type="hidden" name="id" value="<?php echo (int) $ligne['id']; ?>">
+                    <select name="devise" aria-label="Monnaie">
+                      <?php foreach ($monnaiesDisponibles as $code => [$nomMonnaie]): ?>
+                        <option value="<?php echo echapperExo($code); ?>" <?php echo $codeMonnaie === $code ? 'selected' : ''; ?>><?php echo echapperExo($code . ' — ' . $nomMonnaie); ?></option>
+                      <?php endforeach; ?>
+                    </select>
+                    <select name="longueur_comptes" aria-label="Longueur des comptes">
+                      <?php foreach (monnaieLongueursComptes() as $longueurPossible): ?>
+                        <option value="<?php echo $longueurPossible; ?>" <?php echo $longueurLigne === $longueurPossible ? 'selected' : ''; ?>><?php echo $longueurPossible; ?> chiffres</option>
+                      <?php endforeach; ?>
+                    </select>
+                    <button class="bouton-outline" type="submit">Modifier</button>
+                  </form>
+                </td>
+              <?php endif; ?>
               <td><span class="etat <?php echo $ligne['etat'][1]; ?>"><?php echo echapperExo($ligne['etat'][0]); ?></span>
                 <?php if ($ligne['etat'][1] === 'retard'): ?> <a href="fin_exercice.php">Clôturer</a><?php endif; ?></td>
               <td>

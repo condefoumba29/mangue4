@@ -86,7 +86,7 @@ function classeCompteAnalytique($compte): string
 
 function formatMonetaire($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function echapper($valeur): string
@@ -967,8 +967,9 @@ $libellesStatut = [
     var montantTotal = parseFloat(form.getAttribute('data-montant')) || 0;
     var lignes = Array.prototype.slice.call(form.querySelectorAll('.ligne-ventilation'));
 
+    var DECIMALES = <?php echo (int) monnaieDecimales(); ?>;
     function format(nombre) {
-        return nombre.toLocaleString('fr-FR', { maximumFractionDigits: 0 });
+        return nombre.toLocaleString('fr-FR', { minimumFractionDigits: DECIMALES, maximumFractionDigits: DECIMALES });
     }
 
     function recalculer() {

@@ -150,8 +150,8 @@ $goyave1=$mangue8->fetchall(PDO::FETCH_OBJ);
                    <td><a href=" "> <?php echo htmlspecialchars((string) $goyave2->piece, ENT_QUOTES, 'UTF-8'); ?></a></td>
                     <td><a href=" "><?php echo htmlspecialchars((string) $goyave2->compte, ENT_QUOTES, 'UTF-8'); ?></a></td>
                     <td><a href=" "><?php echo htmlspecialchars((string) $goyave2->libelle_piece, ENT_QUOTES, 'UTF-8'); ?></a></td>
-                  <td><a href=" "><?php echo montantDebitCreditAffichage($goyave2->debit, 0); ?></a></td>
-                  <td><a href=" "><?php echo montantDebitCreditAffichage($goyave2->credit, 0); ?></a></td>
+                  <td><a href=" "><?php echo montantDebitCreditAffichage($goyave2->debit); ?></a></td>
+                  <td><a href=" "><?php echo montantDebitCreditAffichage($goyave2->credit); ?></a></td>
                 </tr><?php }}?>
 
                

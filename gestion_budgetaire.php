@@ -39,7 +39,7 @@ function budgetEchapper($valeur): string
 
 function budgetMontant($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function budgetRediriger(int $annee, string $compte, string $succes, string $erreur): void
@@ -440,7 +440,7 @@ function budgetTaux(float $budget, float $reel): string
                         </select>
                     </label>
                     <label>Montant budgété
-                        <input type="number" name="montant" step="1" min="0" required placeholder="0 = retirer le budget">
+                        <input type="number" name="montant" step="<?php echo montantPas(); ?>" min="0" required placeholder="0 = retirer le budget">
                     </label>
                     <label>Libellé (facultatif)
                         <input type="text" name="libelle" maxlength="255" placeholder="Ex. Budget fournitures">

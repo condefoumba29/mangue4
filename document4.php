@@ -13,7 +13,7 @@ function refuserLigne(string $message): void
     exit;
 }
 
-function montantLigne($valeur): ?int
+function montantLigne($valeur): ?float
 {
     $texte = str_replace([' ', "\u{00A0}", "\u{202F}", ','], ['', '', '', '.'], trim((string) $valeur));
     if ($texte === '') {
@@ -22,7 +22,7 @@ function montantLigne($valeur): ?int
     if (!is_numeric($texte) || (float) $texte < 0) {
         return null;
     }
-    return (int) round((float) $texte);
+    return montantArrondi($texte);
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !isset($_POST['ajouter'])) {

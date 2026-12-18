@@ -35,6 +35,10 @@ if (!defined('AUDIT_VERSION')) {
         {
             parent::__construct($dsn, $username, $password, $options ?? []);
             auditPreparerConnexion($this);
+            // Lit une fois par requête la monnaie, les décimales et la longueur des comptes (monnaie.php).
+            if (function_exists('dossierParametres')) {
+                dossierParametres($this);
+            }
         }
     }
 

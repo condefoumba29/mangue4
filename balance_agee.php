@@ -208,7 +208,7 @@ try {
 }
 
 function formatMonetaire($valeur) {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function echapper($valeur) {

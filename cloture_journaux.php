@@ -15,7 +15,7 @@ function cjEchapper($valeur): string
 
 function cjMontant($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function cjRediriger(int $exercice, string $succes, string $erreur): void

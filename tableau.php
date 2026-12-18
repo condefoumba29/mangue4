@@ -39,7 +39,7 @@ function echapperTableau($valeur): string
 
 function montantTableau($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate($valeur);
 }
 
 function tableExiste(PDO $pdo, string $table): bool
@@ -101,7 +101,7 @@ try {
           AND date IS NOT NULL
           AND compte IS NOT NULL AND TRIM(CAST(compte AS CHAR)) <> ''
           AND (COALESCE(debit, 0) <> 0 OR COALESCE(credit, 0) <> 0 OR (piece IS NOT NULL AND piece <> 0))
-        ORDER BY date DESC, id DESC LIMIT 8");
+        ORDER BY date DESC, piece DESC, CASE WHEN COALESCE(debit, 0) <> 0 THEN 0 ELSE 1 END ASC, id ASC LIMIT 8");
     $requeteRecent->execute([':date_debut' => $dateDebut, ':date_fin' => $dateFin]);
     $dernieresEcritures = $requeteRecent->fetchAll();
 
@@ -314,8 +314,8 @@ $csrf = $_SESSION['csrf_auth'] ?? '';
                             <td><?php echo echapperTableau($ecriture['piece']); ?></td>
                             <td><?php echo echapperTableau($ecriture['compte']); ?></td>
                             <td class="libelle" title="<?php echo echapperTableau($ecriture['libelle_piece']); ?>"><?php echo echapperTableau($ecriture['libelle_piece']); ?></td>
-                            <td class="amount"><?php echo montantDebitCreditAffichage($ecriture['debit'], 0); ?></td>
-                            <td class="amount"><?php echo montantDebitCreditAffichage($ecriture['credit'], 0); ?></td>
+                            <td class="amount"><?php echo montantDebitCreditAffichage($ecriture['debit']); ?></td>
+                            <td class="amount"><?php echo montantDebitCreditAffichage($ecriture['credit']); ?></td>
                         </tr>
                     <?php endforeach; ?></tbody>
                 </table></div>

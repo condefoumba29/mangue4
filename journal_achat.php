@@ -40,7 +40,7 @@ $requeteEcritures = $pdo->prepare(
        AND date IS NOT NULL
        AND date IS NOT NULL
        AND COALESCE(CAST(piece AS CHAR), '') NOT IN ('', '0', '00')
-     ORDER BY date DESC, piece ASC, id ASC"
+     ORDER BY date DESC, piece DESC, CASE WHEN COALESCE(debit, 0) <> 0 THEN 0 ELSE 1 END ASC, id ASC"
 );
 $requeteEcritures->execute([':type_journal' => $id, ':annee' => $annee]);
 $ecritures = $requeteEcritures->fetchAll(PDO::FETCH_ASSOC);

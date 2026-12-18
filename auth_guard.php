@@ -4,13 +4,14 @@ require_once __DIR__ . '/securite_http.php';
 require_once __DIR__ . '/url_crypto.php';
 
 if (!function_exists('montantDebitCreditAffichage')) {
-    function montantDebitCreditAffichage($valeur, int $decimales = 0): string
+    function montantDebitCreditAffichage($valeur, ?int $decimales = null): string
     {
-        if ($valeur === null || $valeur === '' || !is_numeric($valeur) || (float) $valeur == 0.0) {
+        if ($valeur === null || $valeur === '' || !is_numeric($valeur) || abs((float) $valeur) < 0.0000001) {
             return '';
         }
 
-        return number_format((float) $valeur, $decimales, ',', ' ');
+        // Décimales de la monnaie de l'exercice (monnaie.php), sauf précision demandée.
+        return $decimales === null ? montantFormate($valeur) : number_format((float) $valeur, $decimales, ',', ' ');
     }
 }
 

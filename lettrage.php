@@ -16,7 +16,7 @@ function ltEchapper($valeur): string
 
 function ltMontant($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function ltUrl(array $parametres): string
@@ -62,18 +62,19 @@ function ltLettrageAutomatique(PDO $pdo, int $compte, string $debut, string $fin
         // Une ligne au débit et une ligne au crédit du même montant, les plus anciennes d'abord.
         $creditsLibres = [];
         foreach ($lignes as $index => $ligne) {
-            $solde = (int) $ligne['debit'] - (int) $ligne['credit'];
+            $solde = (float) $ligne['debit'] - (float) $ligne['credit'];
             if ($solde < 0) {
-                $creditsLibres[-$solde][] = $index;
+                $creditsLibres[number_format(-$solde, 2, '.', '')][] = $index; // clé texte : un montant décimal ne peut pas servir de clé de tableau
             }
         }
         $utilisees = [];
         foreach ($lignes as $index => $ligne) {
-            $solde = (int) $ligne['debit'] - (int) $ligne['credit'];
-            if ($solde <= 0 || empty($creditsLibres[$solde])) {
+            $solde = (float) $ligne['debit'] - (float) $ligne['credit'];
+            $cle = number_format($solde, 2, '.', '');
+            if ($solde <= 0 || empty($creditsLibres[$cle])) {
                 continue;
             }
-            $indexCredit = array_shift($creditsLibres[$solde]);
+            $indexCredit = array_shift($creditsLibres[$cle]);
             ltLettrerGroupe($pdo, $compte, [(int) $ligne['id'], (int) $lignes[$indexCredit]['id']], 'automatique', $utilisateur);
             $utilisees[$index] = true;
             $utilisees[$indexCredit] = true;
@@ -84,9 +85,9 @@ function ltLettrageAutomatique(PDO $pdo, int $compte, string $debut, string $fin
 
     if ($siSolde && count($lignes) >= 2) {
         // Le reste du compte se solde : un seul code pour toutes les lignes restantes.
-        $totalDebit = array_sum(array_map(static fn($l) => (int) $l['debit'], $lignes));
-        $totalCredit = array_sum(array_map(static fn($l) => (int) $l['credit'], $lignes));
-        if ($totalDebit === $totalCredit && $totalDebit > 0) {
+        $totalDebit = array_sum(array_map(static fn($l) => (float) $l['debit'], $lignes));
+        $totalCredit = array_sum(array_map(static fn($l) => (float) $l['credit'], $lignes));
+        if (montantsEgaux($totalDebit, $totalCredit) && $totalDebit > 0) {
             ltLettrerGroupe($pdo, $compte, array_map(static fn($l) => (int) $l['id'], $lignes), 'automatique', $utilisateur);
             $codes++;
         }
@@ -187,9 +188,9 @@ try {
             } elseif (array_filter($choisies, static fn($l) => $l['lettre'] !== null)) {
                 $erreurLettrage = 'Une des lignes cochées est déjà lettrée. Délettrez-la d’abord.';
             } else {
-                $totalDebit = array_sum(array_map(static fn($l) => (int) $l['debit'], $choisies));
-                $totalCredit = array_sum(array_map(static fn($l) => (int) $l['credit'], $choisies));
-                if ($totalDebit !== $totalCredit) {
+                $totalDebit = array_sum(array_map(static fn($l) => (float) $l['debit'], $choisies));
+                $totalCredit = array_sum(array_map(static fn($l) => (float) $l['credit'], $choisies));
+                if (!montantsEgaux($totalDebit, $totalCredit)) {
                     $erreurLettrage = 'Lettrage impossible : débit ' . ltMontant($totalDebit) . ' ≠ crédit ' . ltMontant($totalCredit)
                         . ' (écart ' . ltMontant(abs($totalDebit - $totalCredit)) . '). Les lignes lettrées doivent se solder.';
                 }
@@ -329,11 +330,11 @@ try {
             ORDER BY e.date, e.piece, e.id");
         $stmt->execute([':compte' => $compteChoisi, ':debut' => $debut, ':fin' => $fin]);
         foreach ($stmt->fetchAll() as $ligne) {
-            $totaux['debit'] += (int) $ligne['debit'];
-            $totaux['credit'] += (int) $ligne['credit'];
+            $totaux['debit'] += (float) $ligne['debit'];
+            $totaux['credit'] += (float) $ligne['credit'];
             if ($ligne['lettre'] === null) {
-                $totaux['nl_debit'] += (int) $ligne['debit'];
-                $totaux['nl_credit'] += (int) $ligne['credit'];
+                $totaux['nl_debit'] += (float) $ligne['debit'];
+                $totaux['nl_credit'] += (float) $ligne['credit'];
             }
             if ($etat === 'tous' || ($etat === 'non') === ($ligne['lettre'] === null)) {
                 $lignes[] = $ligne;
@@ -535,19 +536,19 @@ $soldeNonLettre = $totaux['nl_debit'] - $totaux['nl_credit'];
                             </thead>
                             <tbody>
                                 <?php if ($lignes === []): ?>
-                                    <tr><td colspan="8" class="vide"><?php echo $totaux['debit'] + $totaux['credit'] === 0 ? 'Aucune écriture sur ce compte pour la période choisie. Pour un tiers, choisissez-le lui-même (et non le compte collectif) lors de la saisie.' : ($etat === 'non' ? 'Toutes les lignes de ce compte sont lettrées sur la période.' : 'Aucune ligne.'); ?></td></tr>
+                                    <tr><td colspan="8" class="vide"><?php echo abs($totaux['debit']) + abs($totaux['credit']) < 0.0000001 ? 'Aucune écriture sur ce compte pour la période choisie. Pour un tiers, choisissez-le lui-même (et non le compte collectif) lors de la saisie.' : ($etat === 'non' ? 'Toutes les lignes de ce compte sont lettrées sur la période.' : 'Aucune ligne.'); ?></td></tr>
                                 <?php endif; ?>
                                 <?php foreach ($lignes as $ligne): ?>
                                     <tr class="<?php echo $ligne['lettre'] !== null ? 'lettree' : ''; ?>">
                                         <td><input type="checkbox" class="case-ligne" name="lignes[]" value="<?php echo (int) $ligne['id']; ?>"
-                                            data-debit="<?php echo (int) $ligne['debit']; ?>" data-credit="<?php echo (int) $ligne['credit']; ?>"
+                                            data-debit="<?php echo (float) $ligne['debit']; ?>" data-credit="<?php echo (float) $ligne['credit']; ?>"
                                             data-lettree="<?php echo $ligne['lettre'] !== null ? 1 : 0; ?>" data-lettre="<?php echo ltEchapper((string) $ligne['lettre']); ?>"></td>
                                         <td><?php echo ltEchapper(dateFrControle((string) $ligne['date'])); ?></td>
                                         <td><?php echo ltEchapper($ligne['journal']); ?></td>
                                         <td><?php echo (int) $ligne['piece']; ?></td>
                                         <td class="libelle"><?php echo ltEchapper($ligne['libelle_piece']); ?></td>
-                                        <td class="nombre"><?php echo (int) $ligne['debit'] ? ltMontant($ligne['debit']) : ''; ?></td>
-                                        <td class="nombre"><?php echo (int) $ligne['credit'] ? ltMontant($ligne['credit']) : ''; ?></td>
+                                        <td class="nombre"><?php echo (float) $ligne['debit'] ? ltMontant($ligne['debit']) : ''; ?></td>
+                                        <td class="nombre"><?php echo (float) $ligne['credit'] ? ltMontant($ligne['credit']) : ''; ?></td>
                                         <td>
                                             <?php if ($ligne['lettre'] !== null): ?>
                                                 <span class="code <?php echo isset($groupesDesequilibres[$ligne['lettre']]) ? 'alerte' : ($ligne['mode'] === 'automatique' ? 'auto' : ''); ?>"
@@ -609,7 +610,9 @@ $soldeNonLettre = $totaux['nl_debit'] - $totaux['nl_credit'];
     var cases = Array.prototype.slice.call(document.querySelectorAll('.case-ligne'));
     if (!cases.length) return;
     var tout = document.getElementById('tout');
-    var format = function (n) { return n.toLocaleString('fr-FR'); };
+    var DECIMALES = <?php echo (int) monnaieDecimales(); ?>;
+    var arrondi = function (n) { var f = Math.pow(10, DECIMALES); return Math.round(n * f) / f; };
+    var format = function (n) { return arrondi(n).toLocaleString('fr-FR', { minimumFractionDigits: DECIMALES, maximumFractionDigits: DECIMALES }); };
     function maj() {
         var d = 0, c = 0, nb = 0, lettrees = 0, libres = 0;
         cases.forEach(function (cb) {
@@ -618,6 +621,7 @@ $soldeNonLettre = $totaux['nl_debit'] - $totaux['nl_credit'];
             nb++; d += +cb.dataset.debit; c += +cb.dataset.credit;
             if (cb.dataset.lettree === '1') lettrees++; else libres++;
         });
+        d = arrondi(d); c = arrondi(c);
         document.getElementById('sel-nb').textContent = nb;
         document.getElementById('sel-debit').textContent = format(d);
         document.getElementById('sel-credit').textContent = format(c);

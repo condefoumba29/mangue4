@@ -22,7 +22,7 @@ function sjEchapper($valeur): string
 
 function sjMontant($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function sjUrl(array $parametres): string
@@ -197,8 +197,8 @@ try {
                 $jour = (int) ($ligne['jour'] ?? 0);
                 $compte = preg_replace('/\D+/', '', (string) ($ligne['compte'] ?? ''));
                 $libelle = trim((string) ($ligne['libelle'] ?? ''));
-                $debit = (int) round((float) str_replace([' ', ','], ['', '.'], (string) ($ligne['debit'] ?? '0')));
-                $credit = (int) round((float) str_replace([' ', ','], ['', '.'], (string) ($ligne['credit'] ?? '0')));
+                $debit = montantSaisi($ligne['debit'] ?? '') ?? 0.0;
+                $credit = montantSaisi($ligne['credit'] ?? '') ?? 0.0;
                 $collectif = preg_replace('/\D+/', '', (string) ($ligne['tiers_collectif'] ?? ''));
                 $numeroTiers = trim((string) ($ligne['tiers_numero'] ?? ''));
 
@@ -267,7 +267,7 @@ try {
                 $totalCredit = array_sum(array_column($lignes, 'credit'));
                 $numeroAffiche = $pieceRemplacee > 0 ? $pieceRemplacee : $numeroPrevu + $rang;
                 $rang++;
-                if ($totalDebit !== $totalCredit) {
+                if (!montantsEgaux($totalDebit, $totalCredit)) {
                     sjRediriger($parametresVue, '', 'La pièce n° ' . $numeroAffiche . ' n’est pas équilibrée (débit ' . sjMontant($totalDebit) . ' / crédit ' . sjMontant($totalCredit) . ').');
                 }
                 if (count($lignes) < 2) {
@@ -345,7 +345,7 @@ try {
                AND date BETWEEN :debut AND :fin
                AND piece IS NOT NULL
                AND (COALESCE(debit, 0) <> 0 OR COALESCE(credit, 0) <> 0)
-             ORDER BY date, piece, id"
+             ORDER BY date DESC, piece DESC, CASE WHEN COALESCE(debit, 0) <> 0 THEN 0 ELSE 1 END ASC, id ASC"
         );
         $requete->execute([':journal' => $journalSelection, ':debut' => $dateDebut, ':fin' => $dateFin]);
         foreach ($requete->fetchAll() as $ligne) {
@@ -363,8 +363,8 @@ try {
                     'compte' => (string) ($ligne['compte'] ?? ''),
                     'intitule' => (string) ($ligne['intitule'] ?? ''),
                     'libelle' => (string) ($ligne['libelle'] ?? ''),
-                    'debit' => (int) ($ligne['debit'] ?? 0) ?: '',
-                    'credit' => (int) ($ligne['credit'] ?? 0) ?: '',
+                    'debit' => montantArrondi($ligne['debit'] ?? 0) ?: '',
+                    'credit' => montantArrondi($ligne['credit'] ?? 0) ?: '',
                     'tiers_collectif' => (string) ($ligne['tiers_collectif'] ?? ''),
                     'tiers_numero' => (string) ($ligne['tiers_numero'] ?? ''),
                 ];
@@ -393,8 +393,8 @@ try {
                             'compte' => $ligne['compte'],
                             'intitule' => (string) $ligne['intitule_compte'],
                             'libelle' => (string) $ligne['libelle_piece'],
-                            'debit' => (int) $ligne['debit'] ?: '',
-                            'credit' => (int) $ligne['credit'] ?: '',
+                            'debit' => (float) $ligne['debit'] ?: '',
+                            'credit' => (float) $ligne['credit'] ?: '',
                             'tiers_collectif' => (string) $ligne['compte_collectif_tiers'],
                             'tiers_numero' => (string) $ligne['numero_tiers'],
                         ];
@@ -417,8 +417,8 @@ $totalMoisDebit = 0;
 $totalMoisCredit = 0;
 foreach ($ecrituresMois as $lignes) {
     foreach ($lignes as $ligne) {
-        $totalMoisDebit += (int) $ligne['debit'];
-        $totalMoisCredit += (int) $ligne['credit'];
+        $totalMoisDebit += (float) $ligne['debit'];
+        $totalMoisCredit += (float) $ligne['credit'];
     }
 }
 $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
@@ -710,8 +710,8 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
                     <td><strong><?php echo sjEchapper($ligne['compte']); ?></strong></td>
                     <td><?php echo sjEchapper($ligne['intitule_compte']); ?></td>
                     <td><?php echo sjEchapper($ligne['libelle_piece']); ?></td>
-                    <td class="n"><?php echo (int) $ligne['debit'] ? sjMontant($ligne['debit']) : ''; ?></td>
-                    <td class="n"><?php echo (int) $ligne['credit'] ? sjMontant($ligne['credit']) : ''; ?></td>
+                    <td class="n"><?php echo (float) $ligne['debit'] ? sjMontant($ligne['debit']) : ''; ?></td>
+                    <td class="n"><?php echo (float) $ligne['credit'] ? sjMontant($ligne['credit']) : ''; ?></td>
                   </tr>
                 <?php endforeach; ?>
               <?php endforeach; ?>
@@ -742,11 +742,14 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
   var boite = document.getElementById('suggestions');
   var CHAMPS = ['jour', 'compte', 'intitule', 'libelle', 'debit', 'credit'];
 
+  // Décimales de la monnaie de l'exercice (0 pour le franc guinéen, 2 pour l'euro…).
+  var DECIMALES = <?php echo (int) monnaieDecimales(); ?>;
+  function arrondi(n) { var f = Math.pow(10, DECIMALES); return Math.round(n * f) / f; }
   function nombre(valeur) {
     var n = parseFloat(String(valeur || '').replace(/\s/g, '').replace(',', '.'));
-    return isNaN(n) ? 0 : Math.round(n);
+    return isNaN(n) ? 0 : arrondi(n);
   }
-  function format(n) { return n.toLocaleString('fr-FR'); }
+  function format(n) { return arrondi(n).toLocaleString('fr-FR', { minimumFractionDigits: DECIMALES, maximumFractionDigits: DECIMALES }); }
   function lignes() { return Array.prototype.slice.call(corps.querySelectorAll('tr.ligne')); }
   function champ(tr, nom) { return tr.querySelector('[data-champ="' + nom + '"]'); }
 
@@ -792,7 +795,7 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
         solde += nombre(champ(tr, 'debit').value) - nombre(champ(tr, 'credit').value);
       }
     });
-    return solde;
+    return arrondi(solde);
   }
 
   function ligneVide(tr) {
@@ -838,7 +841,7 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
     var toutesOk = true, auMoinsUne = false;
     Object.keys(groupes).forEach(function (g) {
       auMoinsUne = true;
-      var ok = groupes[g] === 0;
+      var ok = arrondi(groupes[g]) === 0;
       toutesOk = toutesOk && ok;
       var span = document.createElement('span');
       span.className = 'etat ' + (ok ? 'ok' : 'ko');
@@ -854,12 +857,22 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
     return max;
   }
 
-  // Nouvelle ligne après « tr » : même pièce si elle est déséquilibrée (avec le montant qui l'équilibre), sinon pièce suivante.
-  function ligneSuivante(tr) {
+  // Pièce terminée : au moins deux lignes avec un montant, et équilibrée.
+  function pieceTerminee(groupe) {
+    var lignesAvecMontant = lignes().filter(function (l) {
+      return l.dataset.groupe === String(groupe) && (nombre(champ(l, 'debit').value) || nombre(champ(l, 'credit').value));
+    }).length;
+    return lignesAvecMontant >= 2 && soldePiece(groupe) === 0;
+  }
+
+  // Nouvelle ligne après « tr » : dans la même pièce (avec le montant qui l'équilibre s'il en manque un).
+  // On ne passe à la pièce suivante que si la pièce est terminée et que ce n'est pas le bouton « + Ligne » (memePiece).
+  function ligneSuivante(tr, memePiece) {
     var groupe = tr.dataset.groupe;
     var solde = soldePiece(groupe);
+    var nouvellePiece = !memePiece && !MODIFICATION && pieceTerminee(groupe);
     var donnees = { jour: champ(tr, 'jour').value, libelle: champ(tr, 'libelle').value, groupe: groupe };
-    if (solde === 0 && !MODIFICATION) {
+    if (nouvellePiece) {
       donnees.groupe = groupeMax() + 1;
       donnees.libelle = '';
     } else if (solde > 0) {
@@ -868,7 +881,7 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
       donnees.debit = -solde;
     }
     var nouvelle = creerLigne(donnees, tr);
-    champ(nouvelle, solde === 0 && !MODIFICATION ? 'jour' : 'compte').focus();
+    champ(nouvelle, nouvellePiece ? 'jour' : 'compte').focus();
     return nouvelle;
   }
 
@@ -1081,8 +1094,11 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
 
   // ---------- Boutons ----------
   document.getElementById('btn-ligne').addEventListener('click', function () {
-    var derniere = lignes().slice(-1)[0];
-    ligneSuivante(derniere);
+    // « + Ligne » ajoute toujours une ligne à la pièce en cours (« + Nouvelle pièce » en commence une autre).
+    var actif = document.activeElement && document.activeElement.closest ? document.activeElement.closest('tr.ligne') : null;
+    var groupe = (actif || lignes().slice(-1)[0]).dataset.groupe;
+    var derniere = lignes().filter(function (l) { return l.dataset.groupe === groupe; }).slice(-1)[0];
+    ligneSuivante(derniere, true);
   });
   document.getElementById('btn-piece').addEventListener('click', function () {
     var derniere = lignes().slice(-1)[0];

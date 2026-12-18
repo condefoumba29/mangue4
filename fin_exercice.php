@@ -28,7 +28,7 @@ function echapperCloture($valeur): string
 
 function montantCloture($valeur): string
 {
-    return number_format((float) $valeur, 0, ',', ' ');
+    return montantFormate((float) $valeur);
 }
 
 function dateNormaliseeCloture(string $date): string
@@ -391,9 +391,9 @@ try {
                 VALUES (:date, :compte, :libelle, :piece, :intitule, :debit, :credit, 'À nouveau', 'AN', :annee, :mois,
                  :collectif, :numero)");
             foreach ($lignesOuverture as $ligne) {
-                $debit = (int) round((float) $ligne['debit']);
-                $credit = (int) round((float) $ligne['credit']);
-                if ($debit === 0 && $credit === 0) {
+                $debit = montantArrondi((float) $ligne['debit']);
+                $credit = montantArrondi((float) $ligne['credit']);
+                if ($debit == 0 && $credit == 0) {
                     continue;
                 }
                 $insertOuverture->execute([
@@ -433,7 +433,7 @@ try {
                 ':exercice' => $annee,
                 ':piece' => $pieceOuverture,
                 ':detail' => 'Clôture au ' . $dateCloture . ', à-nouveau du ' . $dateOuverture . ' (pièce ' . $pieceOuverture
-                    . '), résultat ' . number_format($resultatNet, 0, ',', ' '),
+                    . '), résultat ' . montantFormate($resultatNet),
                 ':adresse_ip' => $_SERVER['REMOTE_ADDR'] ?? null,
             ]);
             $pdo->commit();

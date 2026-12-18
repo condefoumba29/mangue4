@@ -27,7 +27,7 @@
 
     function tresoMontant($valeur): string
     {
-        return number_format((float) $valeur, 0, ',', ' ');
+        return montantFormate((float) $valeur);
     }
 
     function tresoDateFr(string $date): string

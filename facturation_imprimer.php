@@ -24,7 +24,7 @@ try {
     $erreur = 'Impossible de charger le document.';
 }
 
-$devise = (string) ($parametres['devise'] ?? 'GNF');
+$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie et comptes)
 ?>
 <!DOCTYPE html>
 <html lang="fr">
