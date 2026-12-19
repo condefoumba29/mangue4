@@ -742,7 +742,7 @@ $saisiePossible = $journalSelection !== '' && !$exerciceCloture && $avertissemen
   var boite = document.getElementById('suggestions');
   var CHAMPS = ['jour', 'compte', 'intitule', 'libelle', 'debit', 'credit'];
 
-  // Décimales de la monnaie de l'exercice (0 pour le franc guinéen, 2 pour l'euro…).
+  // Décimales de la monnaie de l'exercice (0 pour le franc guinéen, 2 pour le franc congolais).
   var DECIMALES = <?php echo (int) monnaieDecimales(); ?>;
   function arrondi(n) { var f = Math.pow(10, DECIMALES); return Math.round(n * f) / f; }
   function nombre(valeur) {

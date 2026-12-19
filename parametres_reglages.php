@@ -114,7 +114,7 @@ $aujourdhui = date('Y-m-d');
     <h1><?php echo $titreParametres; ?></h1>
     <?php if ($modeMonnaie): ?>
     <p>Chaque exercice a sa monnaie de tenue des comptes. Les montants s’affichent avec les décimales de la monnaie
-      (aucune pour le franc guinéen, 2 pour l’euro ou le dollar).</p>
+      (aucune pour les francs CFA, guinéen et comorien, 2 pour le franc congolais). Seules les monnaies des pays de l’OHADA sont proposées.</p>
     <?php else: ?>
     <p>Chaque exercice a la longueur de ses comptes : 6 ou 8 chiffres. Les sous-comptes et les comptes de tiers
       sont créés à cette longueur (ex. 6011 + 1 → 601101 ou 60110001).</p>
@@ -160,6 +160,7 @@ $aujourdhui = date('Y-m-d');
                     <input type="hidden" name="id" value="<?php echo (int) $exercice['id']; ?>">
                     <?php if ($modeMonnaie): ?>
                     <select name="devise" aria-label="Monnaie">
+                      <?php if (!isset($monnaies[$code])): ?><option value="" selected disabled><?php echo echapperParam($code); ?> (hors SYSCOHADA) — choisissez</option><?php endif; ?>
                       <?php foreach ($monnaies as $codeMonnaie => [$nomMonnaie, $decimalesMonnaie]): ?>
                         <option value="<?php echo echapperParam($codeMonnaie); ?>" <?php echo $code === $codeMonnaie ? 'selected' : ''; ?>>
                           <?php echo echapperParam($codeMonnaie . ' — ' . $nomMonnaie . ($decimalesMonnaie === 0 ? ' (sans décimales)' : ' (' . $decimalesMonnaie . ' décimales)')); ?>

@@ -8,21 +8,12 @@ if (!function_exists('monnaieListe')) {
     function monnaieListe(): array
     {
         return [
-            'GNF' => ['Franc guinéen', 0],
-            'XOF' => ['Franc CFA (BCEAO)', 0],
-            'XAF' => ['Franc CFA (BEAC)', 0],
-            'EUR' => ['Euro', 2],
-            'USD' => ['Dollar américain', 2],
-            'GBP' => ['Livre sterling', 2],
-            'CHF' => ['Franc suisse', 2],
-            'CAD' => ['Dollar canadien', 2],
-            'CNY' => ['Yuan chinois', 2],
-            'MAD' => ['Dirham marocain', 2],
-            'NGN' => ['Naira nigérian', 2],
-            'GHS' => ['Cedi ghanéen', 2],
-            'SLE' => ['Leone sierra-léonais', 2],
-            'LRD' => ['Dollar libérien', 2],
-            'JPY' => ['Yen japonais', 0],
+            // Monnaies des 17 États membres de l'OHADA (SYSCOHADA révisé).
+            'XOF' => ['Franc CFA BCEAO (UEMOA)', 0],   // Bénin, Burkina Faso, Côte d'Ivoire, Guinée-Bissau, Mali, Niger, Sénégal, Togo
+            'XAF' => ['Franc CFA BEAC (CEMAC)', 0],    // Cameroun, Centrafrique, Congo, Gabon, Guinée équatoriale, Tchad
+            'GNF' => ['Franc guinéen', 0],             // Guinée
+            'KMF' => ['Franc comorien', 0],            // Comores
+            'CDF' => ['Franc congolais', 2],           // République démocratique du Congo
         ];
     }
 

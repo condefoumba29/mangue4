@@ -402,6 +402,7 @@ $aucunExerciceCouvreAujourdhui = $exerciceEnCours === null;
                     <input type="hidden" name="action" value="reglages">
                     <input type="hidden" name="id" value="<?php echo (int) $ligne['id']; ?>">
                     <select name="devise" aria-label="Monnaie">
+                      <?php if (!isset($monnaiesDisponibles[$codeMonnaie])): ?><option value="" selected disabled><?php echo echapperExo($codeMonnaie); ?> (hors SYSCOHADA) — choisissez</option><?php endif; ?>
                       <?php foreach ($monnaiesDisponibles as $code => [$nomMonnaie]): ?>
                         <option value="<?php echo echapperExo($code); ?>" <?php echo $codeMonnaie === $code ? 'selected' : ''; ?>><?php echo echapperExo($code . ' — ' . $nomMonnaie); ?></option>
                       <?php endforeach; ?>
