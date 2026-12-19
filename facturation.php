@@ -826,7 +826,7 @@ try {
 }
 
 $jetonCsrf = (string) ($_SESSION['csrf_auth'] ?? '');
-$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie et comptes)
+$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie)
 $tauxTvaDefaut = (float) ($parametres['taux_tva'] ?? 18);
 
 function champsCachesFacturation(string $jeton): string
@@ -1416,7 +1416,7 @@ function champsCachesFacturation(string $jeton): string
                             <label>Téléphone<input type="text" name="telephone" value="<?php echo factEchapper($parametres['telephone'] ?? ''); ?>"></label>
                             <label>E-mail<input type="text" name="email" value="<?php echo factEchapper($parametres['email'] ?? ''); ?>"></label>
                             <label>N° contribuable / RCCM<input type="text" name="identifiant_fiscal" value="<?php echo factEchapper($parametres['identifiant_fiscal'] ?? ''); ?>"></label>
-                            <label>Devise<input type="text" value="<?php echo factEchapper(monnaieDevise()); ?>" readonly title="Monnaie de l’exercice : modifiable dans Paramètres → Monnaie et comptes"><input type="hidden" name="devise" value="<?php echo factEchapper(monnaieDevise()); ?>"></label>
+                            <label>Devise<input type="text" value="<?php echo factEchapper(monnaieDevise()); ?>" readonly title="Monnaie de l’exercice : modifiable dans Paramètres → Monnaie"><input type="hidden" name="devise" value="<?php echo factEchapper(monnaieDevise()); ?>"></label>
                         </div>
                         <h3 style="font-size:14px; margin:4px 0 10px;">TVA et comptes de comptabilisation</h3>
                         <div class="fac-form">

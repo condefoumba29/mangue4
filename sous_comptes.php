@@ -289,7 +289,7 @@ function echapper($valeur) {
             <div class="form-box">
                 <p style="margin:0 0 12px; color:#444; font-size:14px;">
                     Les comptes de l’exercice ont <strong><?php echo (int) $longueurComptesPage; ?> chiffres</strong>
-                    (réglage dans Paramètres → Monnaie et comptes). Choisissez un compte parent à 4 chiffres et un numéro :
+                    (réglage dans Paramètres → Longueur des comptes). Choisissez un compte parent à 4 chiffres et un numéro :
                     il est complété par des zéros, par exemple 6011 + 1 → <strong>6011<?php echo str_pad('1', $longueurAffichee, '0', STR_PAD_LEFT); ?></strong>.
                 </p>
                 <form method="post" action="sous_comptes.php">

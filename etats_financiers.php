@@ -684,7 +684,7 @@ function efValeurPassif(array $etats, array $definition): int
     return $total;
 }
 
-$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie et comptes)
+$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie)
 $nomEntite = $identite['denomination'] !== '' ? $identite['denomination'] : 'Entité non identifiée';
 $jeton = (string) ($_SESSION['csrf_auth'] ?? '');
 $ecartN = $etatsN ? montantArrondi($etatsN['total_actif'] - $etatsN['total_passif']) : 0;
@@ -826,7 +826,7 @@ $ecartN1 = $etatsN1 ? $etatsN1['total_actif'] - $etatsN1['total_passif'] : 0;
         <label>Activité principale<input type="text" name="activite" maxlength="150" value="<?php echo efEchapper($identite['activite']); ?>"></label>
         <label>N° d’identification fiscale<input type="text" name="identifiant_fiscal" maxlength="60" value="<?php echo efEchapper($identite['identifiant_fiscal']); ?>"></label>
         <label>N° RCCM<input type="text" name="rccm" maxlength="60" value="<?php echo efEchapper($identite['rccm']); ?>"></label>
-        <label>Monnaie<input type="text" value="<?php echo efEchapper($devise); ?>" readonly title="Monnaie de l’exercice : modifiable dans Paramètres → Monnaie et comptes"><input type="hidden" name="devise" value="<?php echo efEchapper($devise); ?>"></label>
+        <label>Monnaie<input type="text" value="<?php echo efEchapper($devise); ?>" readonly title="Monnaie de l’exercice : modifiable dans Paramètres → Monnaie"><input type="hidden" name="devise" value="<?php echo efEchapper($devise); ?>"></label>
         <div class="actions"><button class="bouton" type="submit">Enregistrer l’identification</button></div>
       </form>
     </details>

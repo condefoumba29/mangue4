@@ -55,7 +55,8 @@
         <li>
             <a href="#">Paramètres</a>
             <ul>
-                <li><a href="parametres_dossier.php">Monnaie et comptes</a></li>
+                <li><a href="parametres_monnaie.php">Monnaie</a></li>
+                <li><a href="parametres_comptes.php">Longueur des comptes</a></li>
             </ul>
         </li>
     </ul>

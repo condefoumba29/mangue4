@@ -24,7 +24,7 @@ try {
     $erreur = 'Impossible de charger le document.';
 }
 
-$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie et comptes)
+$devise = monnaieDevise(); // monnaie de l'exercice (page Paramètres → Monnaie)
 ?>
 <!DOCTYPE html>
 <html lang="fr">
